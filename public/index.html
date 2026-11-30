@@ -27,11 +27,14 @@
 
   <section class="carte" aria-labelledby="t-animer">
     <h2 id="t-animer">Animer un sondage</h2>
-    <p class="petit" style="margin-top:-4px">Créez votre question en 30 secondes et projetez l'écran des résultats.</p>
+    <p class="petit" style="margin-top:-4px">Créez votre question en 30 secondes et projetez l'écran des résultats. Retrouvez tous vos sondages dans votre espace personnel.</p>
     <a class="bouton secondaire" href="creer.html">Créer un sondage</a>
   </section>
+
+  <p class="petit" id="invite" style="text-align:center" hidden>Un compte est nécessaire pour voter et créer des sondages. <a href="connexion.html?mode=inscription">Créer un compte</a></p>
 </main>
 <script>
+  QL.moi.then((u) => { if (!u) document.getElementById("invite").hidden = false; });
   const champ = document.getElementById("code");
   const erreur = document.getElementById("erreur");
   champ.addEventListener("input", () => {

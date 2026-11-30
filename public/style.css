@@ -37,12 +37,24 @@ body {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .marque {
+  white-space: nowrap;
   display: inline-flex; align-items: center; gap: 10px;
   color: var(--ink); text-decoration: none; font-weight: 800; font-size: 1.1rem; letter-spacing: -.01em;
 }
 .marque svg { width: 30px; height: 30px; flex: none; }
+.entete nav { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: flex-end; }
 .entete nav a { color: var(--soft); text-decoration: none; font-weight: 600; font-size: .95rem; }
 .entete nav a:hover { color: var(--accent); }
+.entete .nom-utilisateur {
+  font-size: .85rem; font-weight: 700; color: var(--accent); background: var(--accent-soft);
+  padding: 4px 10px; border-radius: 999px;
+}
+button.lien {
+  width: auto; padding: 4px 2px; background: none; color: var(--soft);
+  font-size: .95rem; font-weight: 600; border-radius: 6px;
+}
+button.lien:hover { background: none; color: var(--danger); }
+a { color: var(--accent); }
 .pied { text-align: center; color: var(--soft); font-size: .85rem; padding: 24px 16px 32px; }
 
 /* ---------- Mise en page ---------- */
@@ -64,7 +76,7 @@ h2 { font-size: 1.15rem; margin: 0 0 14px; letter-spacing: -.01em; }
 /* ---------- Formulaires ---------- */
 label { display: block; font-weight: 600; margin: 0 0 6px; font-size: .95rem; }
 .aide { color: var(--soft); font-size: .85rem; margin: 6px 0 0; }
-input[type="text"] {
+input[type="text"], input[type="password"] {
   width: 100%;
   padding: 13px 14px;
   font: inherit;
@@ -75,9 +87,9 @@ input[type="text"] {
   border-radius: 10px;
   transition: border-color .15s, box-shadow .15s;
 }
-input[type="text"]::placeholder { color: #9aa2bd; }
-input[type="text"]:hover { border-color: #c7cde0; }
-input[type="text"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+input::placeholder { color: #9aa2bd; }
+input[type="text"]:hover, input[type="password"]:hover { border-color: #c7cde0; }
+input[type="text"]:focus, input[type="password"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 input.code-saisie {
   font-size: 2rem; font-weight: 800; text-align: center; letter-spacing: .4em;
   padding-left: calc(14px + .4em); font-variant-numeric: tabular-nums;
@@ -143,6 +155,31 @@ button.choix .lettre {
 }
 button.choix:hover { border-color: var(--accent); background: var(--accent-soft); }
 
+button.choix .texte { flex: 1; }
+button.choix .coche { flex: none; color: var(--accent); font-weight: 800; font-size: 1.2rem; min-width: 1em; text-align: right; }
+button.choix.selectionne { border-color: var(--accent); background: var(--accent-soft); }
+button.choix.selectionne .lettre { background: var(--accent); color: #fff; }
+
+/* ---------- Onglets ---------- */
+.onglets { display: flex; gap: 4px; background: #e8ebf5; padding: 4px; border-radius: 12px; margin-bottom: 20px; }
+.onglets button {
+  flex: 1; width: auto; padding: 10px 12px; font-size: .95rem;
+  background: transparent; color: var(--soft); border-radius: 9px;
+}
+.onglets button:hover { background: rgba(255,255,255,.6); color: var(--ink); }
+.onglets button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(17,25,54,.12); }
+.compte { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .8rem; }
+.compte:empty { display: none; }
+
+/* ---------- Mon espace ---------- */
+.sondage h2 { margin-bottom: 4px; }
+.sondage .meta { margin: 0 0 16px; }
+.mini-resultats .ligne { margin-bottom: 12px; }
+.mini-resultats .piste { height: 20px; }
+.sondage .actions { margin-top: 18px; }
+.sondage .actions .bouton, .sondage .actions button { width: auto; flex: 1 1 180px; padding: 11px 14px; font-size: .95rem; }
+.carte.vide p { margin-top: 0; }
+
 /* ---------- Badges et messages ---------- */
 .pastille {
   display: inline-flex; align-items: center; gap: 7px;
@@ -163,7 +200,7 @@ button.choix:hover { border-color: var(--accent); background: var(--accent-soft)
 .merci {
   display: flex; align-items: center; gap: 10px;
   background: var(--ok-soft); color: var(--ok);
-  border-radius: 10px; padding: 12px 14px; font-weight: 600; margin-bottom: 20px;
+  border-radius: 10px; padding: 12px 14px; font-weight: 600; margin: 14px 0 20px;
 }
 .petit { color: var(--soft); font-size: .88rem; }
 .rangee { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -201,6 +238,9 @@ button.choix:hover { border-color: var(--accent); background: var(--accent-soft)
   .grille-2 { grid-template-columns: 340px 1fr; align-items: start; }
 }
 @media (max-width: 480px) {
+  .entete .nom-utilisateur { display: none; }
+  .entete nav { gap: 12px; flex-wrap: nowrap; }
+  .entete .interieur { padding: 12px 16px; }
   h1 { font-size: 1.65rem; }
   main { padding-top: 22px; }
   .carte { padding: 18px; }

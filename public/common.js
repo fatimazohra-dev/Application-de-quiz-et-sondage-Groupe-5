@@ -6,26 +6,65 @@
     '<rect x="13.75" y="11" width="4.5" height="14" rx="1.5" fill="#fff"/>' +
     '<rect x="20.5" y="7" width="4.5" height="18" rx="1.5" fill="#fff" opacity=".85"/></svg>';
 
-  // En-tête et pied de page identiques sur toutes les pages
-  function habillage() {
-    const entete = document.createElement("header");
-    entete.className = "entete";
-    entete.innerHTML =
-      '<div class="interieur"><a class="marque" href="/" aria-label="Quiz Live, accueil">' +
-      LOGO + '<span>Quiz Live</span></a>' +
-      '<nav><a href="creer.html">Créer un sondage</a></nav></div>';
-    document.body.prepend(entete);
-    const pied = document.createElement("footer");
-    pied.className = "pied";
-    pied.textContent = "Quiz Live · sondages en temps réel";
-    document.body.append(pied);
-  }
-
   function el(tag, classe, texte) {
     const e = document.createElement(tag);
     if (classe) e.className = classe;
     if (texte !== undefined) e.textContent = texte;
     return e;
+  }
+
+  // L'utilisateur connecté (ou null). Résolu une seule fois par page.
+  const moi = fetch("/api/me", { credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+
+  // Redirige vers la page de connexion si personne n'est connecté
+  async function exiger() {
+    const u = await moi;
+    if (!u) {
+      const suite = location.pathname.replace(/^\//, "") + location.search;
+      location.replace("connexion.html?suite=" + encodeURIComponent(suite));
+      return new Promise(() => {}); // on n'exécute pas la suite de la page
+    }
+    return u;
+  }
+
+  async function deconnecter() {
+    try { await fetch("/api/deconnexion", { method: "POST" }); } catch (e) {}
+    location.href = "/";
+  }
+
+  // En-tête et pied de page identiques sur toutes les pages
+  function habillage() {
+    const entete = el("header", "entete");
+    const interieur = el("div", "interieur");
+    const marque = el("a", "marque");
+    marque.href = "/";
+    marque.setAttribute("aria-label", "Quiz Live, accueil");
+    marque.innerHTML = LOGO + "<span>Quiz Live</span>";
+    const nav = el("nav");
+    interieur.append(marque, nav);
+    entete.appendChild(interieur);
+    document.body.prepend(entete);
+
+    moi.then((u) => {
+      if (u) {
+        const espace = el("a", "", "Mon espace");
+        espace.href = "mon-espace.html";
+        const nom = el("span", "nom-utilisateur", u.username);
+        const sortir = el("button", "lien", "Déconnexion");
+        sortir.type = "button";
+        sortir.addEventListener("click", deconnecter);
+        nav.append(espace, nom, sortir);
+      } else {
+        const lien = el("a", "", "Se connecter");
+        lien.href = "connexion.html";
+        nav.append(lien);
+      }
+    });
+
+    const pied = el("footer", "pied", "Quiz Live · sondages en temps réel");
+    document.body.append(pied);
   }
 
   // Affiche (ou met à jour) les barres de résultats. Les barres existantes sont
@@ -37,9 +76,7 @@
       r.options.forEach(() => {
         const ligne = el("div", "ligne");
         const titre = el("div", "titre");
-        const nom = el("span", "nom");
-        const val = el("span", "valeur");
-        titre.append(nom, val);
+        titre.append(el("span", "nom"), el("span", "valeur"));
         const piste = el("div", "piste");
         piste.setAttribute("role", "progressbar");
         piste.setAttribute("aria-valuemin", "0");
@@ -58,7 +95,7 @@
       if (monChoix === i) nom.append(el("span", "moi", "Ton vote"));
       const val = ligne.querySelector(".valeur");
       val.textContent = "";
-      val.append(el("b", "", String(pct) + " %"), document.createTextNode(" · " + o.votes));
+      val.append(el("b", "", pct + " %"), document.createTextNode(" · " + o.votes));
       const piste = ligne.querySelector(".piste");
       piste.setAttribute("aria-valuenow", String(pct));
       piste.setAttribute("aria-label", o.texte + " : " + pct + " %");
@@ -80,6 +117,10 @@
 
   function pluriel(n, mot) { return n + " " + mot + (n > 1 ? "s" : ""); }
 
-  window.QL = { habillage, el, afficherResultats, suivreConnexion, pluriel };
+  function dateFr(ms) {
+    return ms ? new Date(ms).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
+  }
+
+  window.QL = { el, moi, exiger, afficherResultats, suivreConnexion, pluriel, dateFr };
   document.addEventListener("DOMContentLoaded", habillage);
 })();

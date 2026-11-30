@@ -18,8 +18,8 @@
   <h1 id="question">Chargement…</h1>
   <p class="sous-titre" id="message"></p>
 
-  <div id="choix" class="choix-liste"></div>
-  <div id="merci" class="merci" hidden>✓ Merci, ton vote est enregistré.</div>
+  <div id="choix" class="choix-liste" role="group" aria-label="Réponses possibles"></div>
+  <div id="merci" class="merci" role="status" hidden></div>
   <section class="carte" id="carte-resultats" hidden aria-live="polite">
     <div class="rangee" style="margin-bottom:14px">
       <h2 style="margin:0">Résultats en direct</h2>
@@ -28,70 +28,83 @@
     <div id="resultats"></div>
   </section>
   <p class="erreur" id="erreur" role="alert"></p>
+  <p class="petit"><a href="mon-espace.html#votes">Voir tous mes votes</a></p>
 </main>
 <script>
+  const $ = (id) => document.getElementById(id);
   const code = new URLSearchParams(location.search).get("code") || "";
-  document.getElementById("code-affiche").textContent = code;
-  const socket = io({ transports: ["websocket"] });
-  QL.suivreConnexion(socket, document.getElementById("etat"));
+  $("code-affiche").textContent = code;
 
-  // On mémorise l'index du choix pour afficher « Ton vote » même après rechargement
-  const cle = "vote-" + code;
-  let monChoix = null;
-  try { const v = localStorage.getItem(cle); if (v !== null && /^\d+$/.test(v)) monChoix = parseInt(v, 10); } catch (e) {}
-  let dejaAffiche = false;
-  let dernier = null;
+  QL.exiger().then(() => {
+    const socket = io({ transports: ["websocket"] });
+    QL.suivreConnexion(socket, $("etat"));
 
-  socket.on("connect", () => {
-    socket.emit("rejoindre", code);
-    if (monChoix !== null) socket.emit("rejoindre-ecran", code);
-  });
-  socket.on("erreur", (msg) => {
-    document.getElementById("erreur").textContent = msg;
-    document.getElementById("question").textContent = "Sondage introuvable";
-    document.getElementById("message").textContent = "Vérifiez le code, ou demandez-le à l'animateur.";
-  });
+    let monChoix = null;
+    let options = null;
+    let dernier = null;
 
-  function montrerResultats() {
-    document.getElementById("choix").hidden = true;
-    document.getElementById("carte-resultats").hidden = false;
-  }
-
-  socket.on("question", (r) => {
-    if (dejaAffiche) return;
-    dejaAffiche = true;
-    document.getElementById("question").textContent = r.question;
-    if (monChoix !== null) {
-      document.getElementById("message").textContent = "";
-      document.getElementById("merci").hidden = false;
-      document.getElementById("merci").textContent = "✓ Tu as déjà voté pour ce sondage.";
-      montrerResultats();
-      return;
-    }
-    document.getElementById("message").textContent = "Choisis une réponse :";
-    const zone = document.getElementById("choix");
-    r.options.forEach((texte, i) => {
-      const b = QL.el("button", "choix");
-      b.type = "button";
-      b.append(QL.el("span", "lettre", String.fromCharCode(65 + i)), document.createTextNode(texte));
-      b.addEventListener("click", () => {
-        zone.querySelectorAll("button").forEach((x) => (x.disabled = true));
-        monChoix = i;
-        socket.emit("voter", { code, choix: i });
-        try { localStorage.setItem(cle, String(i)); } catch (e) {}
-        document.getElementById("message").textContent = "";
-        document.getElementById("merci").hidden = false;
-        montrerResultats();
-        if (dernier) QL.afficherResultats(document.getElementById("resultats"), dernier, monChoix);
-      });
-      zone.appendChild(b);
+    socket.on("connect", () => socket.emit("rejoindre", code));
+    socket.on("erreur", (msg) => {
+      $("erreur").textContent = msg;
+      $("question").textContent = "Sondage introuvable";
+      $("message").textContent = "Vérifie le code, ou demande-le à l'animateur.";
     });
-  });
 
-  socket.on("resultats", (r) => {
-    dernier = r;
-    document.getElementById("total").textContent = QL.pluriel(r.total, "vote");
-    QL.afficherResultats(document.getElementById("resultats"), r, monChoix);
+    // Met à jour l'affichage selon le vote actuel
+    function rafraichir() {
+      document.querySelectorAll("#choix button").forEach((b, i) => {
+        const choisi = i === monChoix;
+        b.classList.toggle("selectionne", choisi);
+        b.setAttribute("aria-pressed", String(choisi));
+        b.querySelector(".coche").textContent = choisi ? "✓" : "";
+      });
+      const aVote = monChoix !== null;
+      $("message").textContent = aVote ? "" : "Choisis une réponse :";
+      $("carte-resultats").hidden = !aVote;
+      if (aVote) {
+        $("merci").hidden = false;
+        $("merci").textContent = "✓ Ton vote est enregistré. Tu peux le modifier à tout moment en choisissant une autre réponse.";
+        if (dernier) QL.afficherResultats($("resultats"), dernier, monChoix);
+      }
+    }
+
+    function construire() {
+      const zone = $("choix");
+      zone.textContent = "";
+      options.forEach((texte, i) => {
+        const b = QL.el("button", "choix");
+        b.type = "button";
+        b.append(QL.el("span", "lettre", String.fromCharCode(65 + i)), QL.el("span", "texte", texte), QL.el("span", "coche"));
+        b.addEventListener("click", () => {
+          if (i === monChoix) return;
+          $("erreur").textContent = "";
+          const ancien = monChoix;
+          socket.emit("voter", { code, choix: i }, (rep) => {
+            if (!rep || !rep.ok) {
+              $("erreur").textContent = (rep && rep.erreur) || "Le vote n'a pas pu être enregistré.";
+              return;
+            }
+            monChoix = i;
+            rafraichir();
+            if (ancien !== null) $("merci").textContent = "✓ Vote modifié.";
+          });
+        });
+        zone.appendChild(b);
+      });
+    }
+
+    socket.on("question", (r) => {
+      $("question").textContent = r.question;
+      monChoix = r.monChoix;
+      if (!options) { options = r.options; construire(); }
+      rafraichir();
+    });
+
+    socket.on("resultats", (r) => {
+      dernier = r;
+      $("total").textContent = QL.pluriel(r.total, "vote");
+      if (monChoix !== null) QL.afficherResultats($("resultats"), r, monChoix);
+    });
   });
 </script>
 </body>

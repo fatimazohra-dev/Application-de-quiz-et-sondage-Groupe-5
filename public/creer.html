@@ -73,6 +73,7 @@
   bAjouter.addEventListener("click", () => ajouterChamp(true));
   question.addEventListener("input", () => { document.getElementById("compteur").textContent = question.value.length; });
   question.focus();
+  QL.exiger(); // il faut être connecté pour créer un sondage
 
   document.getElementById("form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -88,6 +89,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: question.value, options }),
       });
+      if (rep.status === 401) return location.replace("connexion.html?suite=creer.html");
       const data = await rep.json();
       if (!rep.ok) throw new Error(data.erreur || "Erreur inattendue.");
       window.location = "ecran.html?code=" + data.code;

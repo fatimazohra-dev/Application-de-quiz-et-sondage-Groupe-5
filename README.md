@@ -27,6 +27,8 @@ Puis ouvre http://localhost:3000 dans ton navigateur.
 | `public/index.html` | Page d'accueil (rejoindre ou créer) |
 | `public/creer.html` | Création d'un sondage |
 | `public/vote.html` | Page du participant |
+| `public/connexion.html` | Connexion et création de compte |
+| `public/mon-espace.html` | Mes sondages (animateur) et mes votes (participant) |
 | `public/ecran.html` | Écran de projection : code, QR code et résultats en direct |
 | `public/style.css` | L'apparence (feuille de style commune) |
 | `public/common.js` | Code partagé : en-tête, barres de résultats animées, état de connexion |
@@ -43,6 +45,23 @@ Puis ouvre http://localhost:3000 dans ton navigateur.
 - Création de sondage plus fluide : suppression de réponses, compteur de caractères, validation claire.
 - Serveur : limites de longueur, erreurs Redis gérées sans plantage, en-têtes de sécurité.
 - Accessibilité : labels, `aria-live`, barres de progression annoncées, focus visible.
+
+## Comptes, votes modifiables et espace personnel
+
+- **Compte obligatoire** pour voter et pour créer un sondage : inscription (`connexion.html?mode=inscription`), connexion, déconnexion.
+- Mots de passe hachés avec **scrypt** (jamais stockés en clair). La connexion est un cookie `httpOnly` dont la session est conservée dans Redis, donc valable quel que soit le Pod.
+- **Un vote par compte et par sondage, modifiable** : revenir sur la page de vote et choisir une autre réponse met les résultats à jour pour tout le monde (le total ne change pas).
+- `mon-espace.html` :
+  - **Mes sondages** : les sondages créés, avec résultats en direct, code, lien de vote et écran de projection.
+  - **Mes votes** : les sondages auxquels on a participé, avec son choix, et un bouton « Modifier mon vote ».
+- Les sondages et les votes sont conservés 7 jours dans Redis.
+- Limite de tentatives sur la connexion et l'inscription (30 par IP et par 15 min).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/inscription`, `POST /api/connexion`, `POST /api/deconnexion` | Gestion du compte |
+| `GET /api/me` | Utilisateur connecté |
+| `GET /api/mes-sondages`, `GET /api/mes-votes` | Espace personnel |
 
 ## Pourquoi Redis ?
 

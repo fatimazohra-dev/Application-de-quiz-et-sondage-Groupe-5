@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon espace · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <div class="rangee" style="margin-bottom:6px">
+    <h1 id="bonjour" style="margin:0">Mon espace</h1>
+  </div>
+  <p class="sous-titre">Retrouve les sondages que tu animes et ceux auxquels tu as participé.</p>
+
+  <div class="onglets" role="tablist" aria-label="Mon espace">
+    <button type="button" role="tab" id="onglet-sondages" aria-selected="true">Mes sondages <span class="compte" id="n-sondages"></span></button>
+    <button type="button" role="tab" id="onglet-votes" aria-selected="false">Mes votes <span class="compte" id="n-votes"></span></button>
+  </div>
+
+  <div id="liste"></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let onglet = location.hash === "#votes" ? "votes" : "sondages";
+  let donnees = { sondages: null, votes: null };
+  let signature = "";
+
+  async function charger() {
+    try {
+      const [a, b] = await Promise.all([fetch("/api/mes-sondages"), fetch("/api/mes-votes")]);
+      if (a.status === 401 || b.status === 401) return location.replace("connexion.html?suite=mon-espace.html");
+      donnees = { sondages: await a.json(), votes: await b.json() };
+      $("n-sondages").textContent = donnees.sondages.length;
+      $("n-votes").textContent = donnees.votes.length;
+      const sig = onglet + JSON.stringify(donnees);
+      if (sig !== signature) { signature = sig; afficher(); }
+    } catch (e) { /* on réessaie au prochain tour */ }
+  }
+
+  function vide(texte, lien, libelle) {
+    const c = QL.el("div", "carte vide");
+    c.append(QL.el("p", "", texte));
+    const a = QL.el("a", "bouton", libelle);
+    a.href = lien; a.style.maxWidth = "260px"; a.style.margin = "0 auto";
+    c.appendChild(a);
+    return c;
+  }
+
+  function carte(s, mode) {
+    const c = QL.el("article", "carte sondage");
+    const tete = QL.el("div", "rangee");
+    const bloc = QL.el("div");
+    bloc.append(QL.el("h2", "", s.question));
+    const meta = QL.el("p", "petit meta");
+    meta.append("Code ", QL.el("strong", "", s.code), " · " + QL.pluriel(s.total, "vote") + " · " + QL.dateFr(s.creeLe));
+    bloc.append(meta);
+    tete.append(bloc);
+    c.append(tete);
+
+    const zone = QL.el("div", "mini-resultats");
+    QL.afficherResultats(zone, s, mode === "votes" ? s.monChoix : null);
+    c.append(zone);
+
+    const actions = QL.el("div", "actions");
+    if (mode === "sondages") {
+      const ecran = QL.el("a", "bouton", "Écran de projection");
+      ecran.href = "ecran.html?code=" + s.code;
+      const copier = QL.el("button", "secondaire", "Copier le lien de vote");
+      copier.type = "button";
+      copier.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(location.origin + "/vote.html?code=" + s.code); copier.textContent = "Lien copié ✓"; }
+        catch (e) { copier.textContent = location.origin + "/vote.html?code=" + s.code; }
+        setTimeout(() => { copier.textContent = "Copier le lien de vote"; }, 2000);
+      });
+      actions.append(ecran, copier);
+    } else {
+      const modifier = QL.el("a", "bouton secondaire", "Modifier mon vote");
+      modifier.href = "vote.html?code=" + s.code;
+      actions.append(modifier);
+    }
+    c.append(actions);
+    return c;
+  }
+
+  function afficher() {
+    $("onglet-sondages").setAttribute("aria-selected", String(onglet === "sondages"));
+    $("onglet-votes").setAttribute("aria-selected", String(onglet === "votes"));
+    const zone = $("liste");
+    zone.textContent = "";
+    const liste = donnees[onglet] || [];
+    if (!liste.length) {
+      zone.append(onglet === "sondages"
+        ? vide("Tu n'as pas encore créé de sondage.", "creer.html", "Créer un sondage")
+        : vide("Tu n'as pas encore voté.", "/", "Rejoindre un sondage"));
+      return;
+    }
+    liste.forEach((s) => zone.append(carte(s, onglet)));
+  }
+
+  function choisir(o) { onglet = o; history.replaceState(null, "", o === "votes" ? "#votes" : "#"); signature = ""; charger(); afficher(); }
+  $("onglet-sondages").addEventListener("click", () => choisir("sondages"));
+  $("onglet-votes").addEventListener("click", () => choisir("votes"));
+
+  QL.exiger().then((u) => {
+    $("bonjour").textContent = "Bonjour, " + u.username;
+    charger();
+    setInterval(charger, 5000); // les résultats se mettent à jour tout seuls
+  });
+</script>
+</body>
+</html>
