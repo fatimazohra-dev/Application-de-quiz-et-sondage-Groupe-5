@@ -11,8 +11,8 @@
 </head>
 <body>
 <main>
-  <h1>Des sondages en direct, sans inscription.</h1>
-  <p class="sous-titre">Posez une question à votre public, partagez un code à 4 chiffres et regardez les résultats évoluer en temps réel.</p>
+  <h1 id="titre">Des sondages en direct, en quelques secondes.</h1>
+  <p class="sous-titre" id="sous-titre">Posez une question à votre public, partagez un code à 4 chiffres et regardez les résultats évoluer en temps réel.</p>
 
   <section class="carte" aria-labelledby="t-rejoindre">
     <h2 id="t-rejoindre">Rejoindre un sondage</h2>
@@ -34,7 +34,12 @@
   <p class="petit" id="invite" style="text-align:center" hidden>Un compte est nécessaire pour voter et créer des sondages. <a href="connexion.html?mode=inscription">Créer un compte</a></p>
 </main>
 <script>
-  QL.moi.then((u) => { if (!u) document.getElementById("invite").hidden = false; });
+  QL.moi.then((u) => {
+    if (!u) { document.getElementById("invite").hidden = false; return; }
+    // Connecté : message de bienvenue et accès direct à l'espace personnel
+    document.getElementById("titre").textContent = "Bonjour, " + u.username;
+    document.getElementById("sous-titre").innerHTML = 'Rejoins un sondage avec son code, ou crée le tien. Retrouve tout dans <a href="mon-espace.html">Mon espace</a>.';
+  });
   const champ = document.getElementById("code");
   const erreur = document.getElementById("erreur");
   champ.addEventListener("input", () => {
