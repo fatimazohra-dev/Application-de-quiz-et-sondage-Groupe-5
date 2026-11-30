@@ -19,6 +19,7 @@
   <p class="sous-titre" id="message"></p>
 
   <div id="choix" class="choix-liste" role="group" aria-label="Réponses possibles"></div>
+  <p class="petit" style="margin:8px 0 0">Chaque clic ajoute un vote. Le bouton « − » retire un de tes votes.</p>
   <div id="merci" class="merci" role="status" hidden></div>
   <section class="carte" id="carte-resultats" hidden aria-live="polite">
     <div class="rangee" style="margin-bottom:14px">
@@ -39,9 +40,10 @@
     const socket = io({ transports: ["websocket"] });
     QL.suivreConnexion(socket, $("etat"));
 
-    let monChoix = null;
+    let mes = null;      // mes votes par option, ex. [2, 0, 1]
     let options = null;
     let dernier = null;
+    let premier = true;
 
     socket.on("connect", () => socket.emit("rejoindre", code));
     socket.on("erreur", (msg) => {
@@ -50,52 +52,66 @@
       $("message").textContent = "Vérifie le code, ou demande-le à l'animateur.";
     });
 
-    // Met à jour l'affichage selon le vote actuel
+    const totalMesVotes = () => (mes ? mes.reduce((a, b) => a + b, 0) : 0);
+
+    // Met à jour l'affichage selon mes votes actuels
     function rafraichir() {
-      document.querySelectorAll("#choix button").forEach((b, i) => {
-        const choisi = i === monChoix;
-        b.classList.toggle("selectionne", choisi);
-        b.setAttribute("aria-pressed", String(choisi));
-        b.querySelector(".coche").textContent = choisi ? "✓" : "";
+      document.querySelectorAll("#choix .choix-ligne").forEach((ligne, i) => {
+        const n = mes ? mes[i] : 0;
+        ligne.classList.toggle("selectionne", n > 0);
+        ligne.querySelector(".coche").textContent = n > 0 ? "×" + n : "";
+        ligne.querySelector(".retirer").hidden = n === 0;
       });
-      const aVote = monChoix !== null;
-      $("message").textContent = aVote ? "" : "Choisis une réponse :";
+      const aVote = totalMesVotes() > 0;
+      $("message").textContent = "Choisis une réponse, autant de fois que tu veux :";
       $("carte-resultats").hidden = !aVote;
+      if (!aVote && !$("merci").hidden) { $("merci").textContent = "Tous tes votes ont été retirés."; }
+      $("merci").hidden = !aVote && premier;
       if (aVote) {
-        $("merci").hidden = false;
-        $("merci").textContent = "✓ Ton vote est enregistré. Tu peux le modifier à tout moment en choisissant une autre réponse.";
-        if (dernier) QL.afficherResultats($("resultats"), dernier, monChoix);
+        if (premier) $("merci").textContent = "✓ Tu as déjà " + QL.pluriel(totalMesVotes(), "vote") + " sur ce sondage.";
+        if (dernier) QL.afficherResultats($("resultats"), dernier, mes);
       }
+      premier = false;
+    }
+
+    // Envoie un vote (ou un retrait) au serveur
+    function envoyer(evenement, i, message) {
+      $("erreur").textContent = "";
+      socket.emit(evenement, { code, choix: i }, (rep) => {
+        if (!rep || !rep.ok) {
+          $("erreur").textContent = (rep && rep.erreur) || "Le vote n'a pas pu être enregistré.";
+          return;
+        }
+        mes = rep.mes;
+        rafraichir();
+        $("merci").hidden = false;
+        $("merci").textContent = message;
+      });
     }
 
     function construire() {
       const zone = $("choix");
       zone.textContent = "";
       options.forEach((texte, i) => {
+        const ligne = QL.el("div", "choix-ligne");
         const b = QL.el("button", "choix");
         b.type = "button";
         b.append(QL.el("span", "lettre", String.fromCharCode(65 + i)), QL.el("span", "texte", texte), QL.el("span", "coche"));
-        b.addEventListener("click", () => {
-          if (i === monChoix) return;
-          $("erreur").textContent = "";
-          const ancien = monChoix;
-          socket.emit("voter", { code, choix: i }, (rep) => {
-            if (!rep || !rep.ok) {
-              $("erreur").textContent = (rep && rep.erreur) || "Le vote n'a pas pu être enregistré.";
-              return;
-            }
-            monChoix = i;
-            rafraichir();
-            if (ancien !== null) $("merci").textContent = "✓ Vote modifié.";
-          });
-        });
-        zone.appendChild(b);
+        b.addEventListener("click", () => envoyer("voter", i, "✓ Vote ajouté pour « " + texte + " »."));
+        const moins = QL.el("button", "retirer", "−");
+        moins.type = "button";
+        moins.hidden = true;
+        moins.setAttribute("aria-label", "Retirer un vote pour " + texte);
+        moins.title = "Retirer un vote";
+        moins.addEventListener("click", () => envoyer("retirer-vote", i, "✓ Un vote retiré pour « " + texte + " »."));
+        ligne.append(b, moins);
+        zone.appendChild(ligne);
       });
     }
 
     socket.on("question", (r) => {
       $("question").textContent = r.question;
-      monChoix = r.monChoix;
+      mes = r.mes;
       if (!options) { options = r.options; construire(); }
       rafraichir();
     });
@@ -103,7 +119,7 @@
     socket.on("resultats", (r) => {
       dernier = r;
       $("total").textContent = QL.pluriel(r.total, "vote");
-      if (monChoix !== null) QL.afficherResultats($("resultats"), r, monChoix);
+      if (totalMesVotes() > 0) QL.afficherResultats($("resultats"), r, mes);
     });
   });
 </script>

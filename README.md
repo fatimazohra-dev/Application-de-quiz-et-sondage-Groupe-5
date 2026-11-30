@@ -46,14 +46,14 @@ Puis ouvre http://localhost:3000 dans ton navigateur.
 - Serveur : limites de longueur, erreurs Redis gérées sans plantage, en-têtes de sécurité.
 - Accessibilité : labels, `aria-live`, barres de progression annoncées, focus visible.
 
-## Comptes, votes modifiables et espace personnel
+## Comptes, votes multiples et espace personnel
 
 - **Compte obligatoire** pour voter et pour créer un sondage : inscription (`connexion.html?mode=inscription`), connexion, déconnexion.
 - Mots de passe hachés avec **scrypt** (jamais stockés en clair). La connexion est un cookie `httpOnly` dont la session est conservée dans Redis, donc valable quel que soit le Pod.
-- **Un vote par compte et par sondage, modifiable** : revenir sur la page de vote et choisir une autre réponse met les résultats à jour pour tout le monde (le total ne change pas).
+- **Votes illimités** : un compte peut voter autant de fois qu'il veut sur un sondage (chaque clic ajoute un vote). Le bouton « − » retire un de ses votes pour corriger. Le badge « ×n » indique combien de votes on a mis sur chaque réponse.
 - `mon-espace.html` :
   - **Mes sondages** : les sondages créés, avec résultats en direct, code, lien de vote et écran de projection.
-  - **Mes votes** : les sondages auxquels on a participé, avec son choix, et un bouton « Modifier mon vote ».
+  - **Mes votes** : les sondages auxquels on a participé, avec le nombre de ses votes par réponse, et un bouton pour voter à nouveau.
 - Les sondages et les votes sont conservés 7 jours dans Redis.
 - Limite de tentatives sur la connexion et l'inscription (30 par IP et par 15 min).
 
