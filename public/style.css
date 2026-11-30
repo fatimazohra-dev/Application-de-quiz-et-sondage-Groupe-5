@@ -172,6 +172,7 @@ button.choix.selectionne .lettre { background: var(--accent); color: #fff; }
 .compte:empty { display: none; }
 
 /* ---------- Mon espace ---------- */
+a.bouton.bouton-nouveau { width: auto; padding: 11px 18px; font-size: .95rem; white-space: nowrap; }
 .sondage h2 { margin-bottom: 4px; }
 .sondage .meta { margin: 0 0 16px; }
 .mini-resultats .ligne { margin-bottom: 12px; }

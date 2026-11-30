@@ -12,6 +12,7 @@
 <main>
   <div class="rangee" style="margin-bottom:6px">
     <h1 id="bonjour" style="margin:0">Mon espace</h1>
+    <a class="bouton bouton-nouveau" href="creer.html">+ Nouveau sondage</a>
   </div>
   <p class="sous-titre">Retrouve les sondages que tu animes et ceux auxquels tu as participé.</p>
 
@@ -103,6 +104,8 @@
   function choisir(o) { onglet = o; history.replaceState(null, "", o === "votes" ? "#votes" : "#"); signature = ""; charger(); afficher(); }
   $("onglet-sondages").addEventListener("click", () => choisir("sondages"));
   $("onglet-votes").addEventListener("click", () => choisir("votes"));
+
+  window.addEventListener("hashchange", () => choisir(location.hash === "#votes" ? "votes" : "sondages"));
 
   QL.exiger().then((u) => {
     $("bonjour").textContent = "Bonjour, " + u.username;
