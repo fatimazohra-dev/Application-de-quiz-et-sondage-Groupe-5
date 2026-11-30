@@ -12,7 +12,6 @@
 <main>
   <div class="rangee" style="margin-bottom:6px">
     <h1 id="bonjour" style="margin:0">Mon espace</h1>
-    <a class="bouton bouton-nouveau" href="creer.html">+ Nouveau sondage</a>
   </div>
   <p class="sous-titre">Retrouve les sondages que tu animes et ceux auxquels tu as participé.</p>
 
@@ -41,12 +40,9 @@
     } catch (e) { /* on réessaie au prochain tour */ }
   }
 
-  function vide(texte, lien, libelle) {
+  function vide(texte) {
     const c = QL.el("div", "carte vide");
     c.append(QL.el("p", "", texte));
-    const a = QL.el("a", "bouton", libelle);
-    a.href = lien; a.style.maxWidth = "260px"; a.style.margin = "0 auto";
-    c.appendChild(a);
     return c;
   }
 
@@ -91,11 +87,15 @@
     $("onglet-votes").setAttribute("aria-selected", String(onglet === "votes"));
     const zone = $("liste");
     zone.textContent = "";
+    // Bouton d'action propre à chaque onglet
+    const barre = QL.el("div", "barre-action");
+    const action = QL.el("a", "bouton bouton-nouveau", onglet === "sondages" ? "+ Nouveau sondage" : "Rejoindre un sondage");
+    action.href = onglet === "sondages" ? "creer.html" : "/";
+    barre.append(action);
+    zone.append(barre);
     const liste = donnees[onglet] || [];
     if (!liste.length) {
-      zone.append(onglet === "sondages"
-        ? vide("Tu n'as pas encore créé de sondage.", "creer.html", "Créer un sondage")
-        : vide("Tu n'as pas encore voté.", "/", "Rejoindre un sondage"));
+      zone.append(vide(onglet === "sondages" ? "Tu n'as pas encore créé de sondage." : "Tu n'as pas encore voté."));
       return;
     }
     liste.forEach((s) => zone.append(carte(s, onglet)));
