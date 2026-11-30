@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sondages interactifs en temps réel : créez une question, partagez un code, regardez les résultats en direct.">
+  <title>Quiz Live · Sondages en temps réel</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <h1>Des sondages en direct, sans inscription.</h1>
+  <p class="sous-titre">Posez une question à votre public, partagez un code à 4 chiffres et regardez les résultats évoluer en temps réel.</p>
+
+  <section class="carte" aria-labelledby="t-rejoindre">
+    <h2 id="t-rejoindre">Rejoindre un sondage</h2>
+    <form id="form-rejoindre" novalidate>
+      <label for="code">Code à 4 chiffres</label>
+      <input type="text" id="code" class="code-saisie" inputmode="numeric" pattern="[0-9]*"
+             maxlength="4" placeholder="0000" autocomplete="off" aria-describedby="erreur">
+      <p class="erreur" id="erreur" role="alert"></p>
+      <div style="margin-top:16px"><button type="submit">Rejoindre</button></div>
+    </form>
+  </section>
+
+  <section class="carte" aria-labelledby="t-animer">
+    <h2 id="t-animer">Animer un sondage</h2>
+    <p class="petit" style="margin-top:-4px">Créez votre question en 30 secondes et projetez l'écran des résultats.</p>
+    <a class="bouton secondaire" href="creer.html">Créer un sondage</a>
+  </section>
+</main>
+<script>
+  const champ = document.getElementById("code");
+  const erreur = document.getElementById("erreur");
+  champ.addEventListener("input", () => {
+    champ.value = champ.value.replace(/\D/g, "").slice(0, 4);
+    erreur.textContent = "";
+  });
+  document.getElementById("form-rejoindre").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(champ.value)) {
+      erreur.textContent = "Entrez le code à 4 chiffres affiché sur l'écran de l'animateur.";
+      champ.focus();
+      return;
+    }
+    window.location = "vote.html?code=" + champ.value;
+  });
+</script>
+</body>
+</html>

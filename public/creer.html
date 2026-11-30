@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Créer un sondage · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <h1>Créer un sondage</h1>
+  <p class="sous-titre">Rédigez votre question et proposez de 2 à 6 réponses.</p>
+
+  <form class="carte" id="form" novalidate>
+    <label for="question">Question</label>
+    <input type="text" id="question" maxlength="200" placeholder="Quel est votre langage préféré ?" autocomplete="off">
+    <p class="aide"><span id="compteur">0</span> / 200 caractères</p>
+
+    <hr class="separateur">
+
+    <label id="l-options">Réponses possibles</label>
+    <div id="options" role="group" aria-labelledby="l-options"></div>
+    <button type="button" class="discret" id="ajouter">+ Ajouter une réponse</button>
+
+    <hr class="separateur">
+
+    <button type="submit" id="creer">Créer le sondage</button>
+    <p class="erreur" id="erreur" role="alert"></p>
+  </form>
+</main>
+<script>
+  const MIN = 2, MAX = 6;
+  const conteneur = document.getElementById("options");
+  const bAjouter = document.getElementById("ajouter");
+  const question = document.getElementById("question");
+  const erreur = document.getElementById("erreur");
+
+  function renumeroter() {
+    Array.from(conteneur.children).forEach((ligne, i) => {
+      ligne.querySelector(".num").textContent = i + 1;
+      ligne.querySelector("input").placeholder = "Réponse " + (i + 1);
+      ligne.querySelector("input").setAttribute("aria-label", "Réponse " + (i + 1));
+      const retirer = ligne.querySelector(".retirer");
+      retirer.hidden = conteneur.children.length <= MIN;
+      retirer.setAttribute("aria-label", "Supprimer la réponse " + (i + 1));
+    });
+    bAjouter.hidden = conteneur.children.length >= MAX;
+  }
+
+  function ajouterChamp(focus) {
+    if (conteneur.children.length >= MAX) return;
+    const ligne = QL.el("div", "option-ligne");
+    const input = document.createElement("input");
+    input.type = "text"; input.maxLength = 80; input.autocomplete = "off";
+    const retirer = QL.el("button", "retirer", "×");
+    retirer.type = "button";
+    retirer.addEventListener("click", () => { ligne.remove(); renumeroter(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const suivant = ligne.nextElementSibling;
+      if (suivant) suivant.querySelector("input").focus(); else ajouterChamp(true);
+    });
+    ligne.append(QL.el("span", "num"), input, retirer);
+    conteneur.appendChild(ligne);
+    renumeroter();
+    if (focus) input.focus();
+  }
+
+  for (let i = 0; i < 3; i++) ajouterChamp(false);
+  bAjouter.addEventListener("click", () => ajouterChamp(true));
+  question.addEventListener("input", () => { document.getElementById("compteur").textContent = question.value.length; });
+  question.focus();
+
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    erreur.textContent = "";
+    const options = Array.from(conteneur.querySelectorAll("input")).map((i) => i.value.trim()).filter(Boolean);
+    if (!question.value.trim()) { erreur.textContent = "Écrivez d'abord votre question."; question.focus(); return; }
+    if (options.length < MIN) { erreur.textContent = "Il faut au moins " + MIN + " réponses."; return; }
+    const bouton = document.getElementById("creer");
+    bouton.disabled = true; bouton.textContent = "Création…";
+    try {
+      const rep = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: question.value, options }),
+      });
+      const data = await rep.json();
+      if (!rep.ok) throw new Error(data.erreur || "Erreur inattendue.");
+      window.location = "ecran.html?code=" + data.code;
+    } catch (err) {
+      erreur.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessayez." : err.message;
+      bouton.disabled = false; bouton.textContent = "Créer le sondage";
+    }
+  });
+</script>
+</body>
+</html>

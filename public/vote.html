@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voter · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <div class="rangee" style="margin-bottom:14px">
+    <span class="petit">Sondage <strong id="code-affiche"></strong></span>
+    <span class="pastille attente" id="etat" role="status">Connexion…</span>
+  </div>
+  <h1 id="question">Chargement…</h1>
+  <p class="sous-titre" id="message"></p>
+
+  <div id="choix" class="choix-liste"></div>
+  <div id="merci" class="merci" hidden>✓ Merci, ton vote est enregistré.</div>
+  <section class="carte" id="carte-resultats" hidden aria-live="polite">
+    <div class="rangee" style="margin-bottom:14px">
+      <h2 style="margin:0">Résultats en direct</h2>
+      <span class="petit" id="total"></span>
+    </div>
+    <div id="resultats"></div>
+  </section>
+  <p class="erreur" id="erreur" role="alert"></p>
+</main>
+<script>
+  const code = new URLSearchParams(location.search).get("code") || "";
+  document.getElementById("code-affiche").textContent = code;
+  const socket = io({ transports: ["websocket"] });
+  QL.suivreConnexion(socket, document.getElementById("etat"));
+
+  // On mémorise l'index du choix pour afficher « Ton vote » même après rechargement
+  const cle = "vote-" + code;
+  let monChoix = null;
+  try { const v = localStorage.getItem(cle); if (v !== null && /^\d+$/.test(v)) monChoix = parseInt(v, 10); } catch (e) {}
+  let dejaAffiche = false;
+  let dernier = null;
+
+  socket.on("connect", () => {
+    socket.emit("rejoindre", code);
+    if (monChoix !== null) socket.emit("rejoindre-ecran", code);
+  });
+  socket.on("erreur", (msg) => {
+    document.getElementById("erreur").textContent = msg;
+    document.getElementById("question").textContent = "Sondage introuvable";
+    document.getElementById("message").textContent = "Vérifiez le code, ou demandez-le à l'animateur.";
+  });
+
+  function montrerResultats() {
+    document.getElementById("choix").hidden = true;
+    document.getElementById("carte-resultats").hidden = false;
+  }
+
+  socket.on("question", (r) => {
+    if (dejaAffiche) return;
+    dejaAffiche = true;
+    document.getElementById("question").textContent = r.question;
+    if (monChoix !== null) {
+      document.getElementById("message").textContent = "";
+      document.getElementById("merci").hidden = false;
+      document.getElementById("merci").textContent = "✓ Tu as déjà voté pour ce sondage.";
+      montrerResultats();
+      return;
+    }
+    document.getElementById("message").textContent = "Choisis une réponse :";
+    const zone = document.getElementById("choix");
+    r.options.forEach((texte, i) => {
+      const b = QL.el("button", "choix");
+      b.type = "button";
+      b.append(QL.el("span", "lettre", String.fromCharCode(65 + i)), document.createTextNode(texte));
+      b.addEventListener("click", () => {
+        zone.querySelectorAll("button").forEach((x) => (x.disabled = true));
+        monChoix = i;
+        socket.emit("voter", { code, choix: i });
+        try { localStorage.setItem(cle, String(i)); } catch (e) {}
+        document.getElementById("message").textContent = "";
+        document.getElementById("merci").hidden = false;
+        montrerResultats();
+        if (dernier) QL.afficherResultats(document.getElementById("resultats"), dernier, monChoix);
+      });
+      zone.appendChild(b);
+    });
+  });
+
+  socket.on("resultats", (r) => {
+    dernier = r;
+    document.getElementById("total").textContent = QL.pluriel(r.total, "vote");
+    QL.afficherResultats(document.getElementById("resultats"), r, monChoix);
+  });
+</script>
+</body>
+</html>
