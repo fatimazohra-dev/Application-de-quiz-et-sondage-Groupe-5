@@ -61,7 +61,7 @@
     c.append(tete);
 
     const zone = QL.el("div", "mini-resultats");
-    QL.afficherResultats(zone, s, mode === "votes" ? s.mes : null);
+    QL.afficherResultats(zone, s, mode === "votes" ? s.monChoix : null);
     c.append(zone);
 
     const actions = QL.el("div", "actions");
@@ -77,7 +77,7 @@
       });
       actions.append(ecran, copier);
     } else {
-      const modifier = QL.el("a", "bouton secondaire", "Voter à nouveau ou modifier");
+      const modifier = QL.el("a", "bouton secondaire", "Modifier mon vote");
       modifier.href = "vote.html?code=" + s.code;
       actions.append(modifier);
     }
@@ -103,8 +103,6 @@
   function choisir(o) { onglet = o; history.replaceState(null, "", o === "votes" ? "#votes" : "#"); signature = ""; charger(); afficher(); }
   $("onglet-sondages").addEventListener("click", () => choisir("sondages"));
   $("onglet-votes").addEventListener("click", () => choisir("votes"));
-
-  window.addEventListener("hashchange", () => choisir(location.hash === "#votes" ? "votes" : "sondages"));
 
   QL.exiger().then((u) => {
     $("bonjour").textContent = "Bonjour, " + u.username;

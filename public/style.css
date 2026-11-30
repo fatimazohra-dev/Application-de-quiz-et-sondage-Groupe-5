@@ -156,16 +156,9 @@ button.choix .lettre {
 button.choix:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 button.choix .texte { flex: 1; }
-.choix-ligne { display: flex; gap: 8px; align-items: stretch; }
-.choix-ligne button.choix { flex: 1; width: auto; }
-.choix-ligne button.retirer {
-  flex: none; width: 52px; padding: 0; font-size: 1.5rem; line-height: 1;
-  background: #fff; color: var(--soft); border: 1.5px solid var(--line); border-radius: 10px;
-}
-.choix-ligne button.retirer:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
-.choix-ligne.selectionne button.choix { border-color: var(--accent); background: var(--accent-soft); }
-.choix-ligne.selectionne button.choix .lettre { background: var(--accent); color: #fff; }
 button.choix .coche { flex: none; color: var(--accent); font-weight: 800; font-size: 1.2rem; min-width: 1em; text-align: right; }
+button.choix.selectionne { border-color: var(--accent); background: var(--accent-soft); }
+button.choix.selectionne .lettre { background: var(--accent); color: #fff; }
 
 /* ---------- Onglets ---------- */
 .onglets { display: flex; gap: 4px; background: #e8ebf5; padding: 4px; border-radius: 12px; margin-bottom: 20px; }

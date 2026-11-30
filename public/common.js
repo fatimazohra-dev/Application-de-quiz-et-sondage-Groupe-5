@@ -69,7 +69,7 @@
 
   // Affiche (ou met à jour) les barres de résultats. Les barres existantes sont
   // conservées pour que la largeur s'anime d'un vote à l'autre.
-  function afficherResultats(zone, r, mes) {
+  function afficherResultats(zone, r, monChoix) {
     const max = Math.max(...r.options.map((o) => o.votes));
     if (zone.children.length !== r.options.length) {
       zone.textContent = "";
@@ -92,7 +92,7 @@
       ligne.classList.toggle("tete", max > 0 && o.votes === max);
       const nom = ligne.querySelector(".nom");
       nom.textContent = o.texte;
-      if (mes && mes[i] > 0) nom.append(el("span", "moi", mes[i] > 1 ? "Tes votes : " + mes[i] : "Ton vote"));
+      if (monChoix === i) nom.append(el("span", "moi", "Ton vote"));
       const val = ligne.querySelector(".valeur");
       val.textContent = "";
       val.append(el("b", "", pct + " %"), document.createTextNode(" · " + o.votes));

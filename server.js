@@ -31,12 +31,15 @@ function lireCookies(entete = "") {
   return out;
 }
 
-// Retire un vote de l'utilisateur (de façon atomique, jamais sous zéro)
-const SCRIPT_RETIRER = `
-local n = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0')
-if n <= 0 then return 0 end
-redis.call('HINCRBY', KEYS[1], ARGV[1], -1)
-redis.call('HINCRBY', KEYS[2], ARGV[1], -1)
+// Change le vote d'un utilisateur de façon atomique (même s'il vote depuis 2 Pods)
+const SCRIPT_VOTE = `
+local ancien = redis.call('HGET', KEYS[1], ARGV[1])
+if ancien == ARGV[2] then return 0 end
+if ancien then redis.call('HINCRBY', KEYS[2], ancien, -1) end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('HINCRBY', KEYS[2], ARGV[2], 1)
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+redis.call('EXPIRE', KEYS[2], ARGV[3])
 return 1
 `;
 
@@ -253,22 +256,15 @@ async function main() {
     res.json(liste);
   }));
 
-  // Les votes d'un utilisateur sur un sondage : un nombre par option (ou null s'il n'a pas voté)
-  async function mesVotes(code, id, nbOptions) {
-    const h = await redis.hGetAll(`mesvotes:${code}:${id}`);
-    const mes = Array.from({ length: nbOptions }, (_, i) => Math.max(0, parseInt(h[String(i)] || "0", 10)));
-    return mes.some((n) => n > 0) ? mes : null;
-  }
-
-  // Les sondages auxquels l'utilisateur a voté, avec ses votes
+  // Les sondages auxquels l'utilisateur a voté, avec son choix
   app.get("/api/mes-votes", authentifier, route(async (req, res) => {
     const cle = `user:${req.user.id}:votes`;
+    const mes = await redis.hGetAll(cle);
     const liste = [];
-    for (const code of await redis.sMembers(cle)) {
+    for (const [code, choix] of Object.entries(mes)) {
       const r = await resultats(code);
-      const mes = r && (await mesVotes(code, req.user.id, r.options.length));
-      if (mes) liste.push({ ...r, mes });
-      else await redis.sRem(cle, code); // expiré, ou tous les votes retirés
+      if (r) liste.push({ ...r, monChoix: parseInt(choix, 10) });
+      else await redis.hDel(cle, code);
     }
     liste.sort((a, b) => b.creeLe - a.creeLe);
     res.json(liste);
@@ -308,21 +304,25 @@ async function main() {
     console.log(`[${POD}] client ${socket.id} connecté (${socket.data.user ? socket.data.user.id : "anonyme"})`);
     socket.emit("pod", POD);
 
-    // Un participant rejoint : il reçoit la question, les options et ses votes actuels.
+    // Un participant rejoint : il reçoit la question, les options et son vote actuel.
     // S'il a déjà voté, il reçoit aussi les résultats en direct.
     socket.on("rejoindre", safe(async (code) => {
       code = String(code);
       if (!/^\d{4}$/.test(code)) return socket.emit("erreur", "Code introuvable");
       const r = await resultats(code);
       if (!r) return socket.emit("erreur", "Code introuvable");
-      const mes = socket.data.user ? await mesVotes(code, socket.data.user.id, r.options.length) : null;
+      let monChoix = null;
+      if (socket.data.user) {
+        const v = await redis.hGet(`voters:${code}`, socket.data.user.id);
+        if (v !== null && v !== undefined) monChoix = parseInt(v, 10);
+      }
       console.log(`[${POD}] client ${socket.id} a rejoint la session ${code}`);
       socket.emit("question", {
         question: r.question,
         options: r.options.map((o) => o.texte),
-        mes,
+        monChoix,
       });
-      if (mes) {
+      if (monChoix !== null) {
         socket.join(`ecran:${code}`);
         socket.emit("resultats", r);
       }
@@ -339,16 +339,12 @@ async function main() {
       socket.emit("resultats", r);
     }));
 
-    // Voter (autant de fois qu'on veut) ou retirer un de ses votes
-    async function traiterVote(data, reponse, ajouter) {
+    // Voter, ou modifier son vote (un seul vote par utilisateur et par sondage)
+    socket.on("voter", safe(async (data = {}, ack) => {
+      const reponse = typeof ack === "function" ? ack : () => {};
       if (!socket.data.user) return reponse({ ok: false, erreur: "Connecte-toi pour voter." });
       const code = String(data.code);
       if (!/^\d{4}$/.test(code)) return reponse({ ok: false, erreur: "Code introuvable" });
-      const maintenant = Date.now();
-      if (maintenant - (socket.data.dernierVote || 0) < 150) {
-        return reponse({ ok: false, erreur: "Doucement : un vote à la fois." });
-      }
-      socket.data.dernierVote = maintenant;
       const r = await resultats(code);
       if (!r) return reponse({ ok: false, erreur: "Code introuvable" });
       const choix = data.choix;
@@ -356,28 +352,19 @@ async function main() {
         return reponse({ ok: false, erreur: "Choix invalide." });
       }
       const id = socket.data.user.id;
-      const cleMes = `mesvotes:${code}:${id}`;
-      if (ajouter) {
-        await redis.hIncrBy(`votes:${code}`, String(choix), 1);
-        await redis.hIncrBy(cleMes, String(choix), 1);
-        await redis.sAdd(`user:${id}:votes`, code);
-      } else {
-        await redis.eval(SCRIPT_RETIRER, { keys: [cleMes, `votes:${code}`], arguments: [String(choix)] });
-      }
-      await redis.expire(`votes:${code}`, DUREE_SONDAGE);
-      await redis.expire(cleMes, DUREE_SONDAGE);
-      console.log(`[${POD}] ${ajouter ? "vote" : "retrait"} de ${id} : session ${code}, option ${choix}`);
-      // Celui qui vote peut désormais voir les résultats en direct
+      await redis.eval(SCRIPT_VOTE, {
+        keys: [`voters:${code}`, `votes:${code}`],
+        arguments: [id, String(choix), String(DUREE_SONDAGE)],
+      });
+      await redis.hSet(`user:${id}:votes`, code, String(choix));
+      console.log(`[${POD}] vote de ${id} : session ${code}, option ${choix}`);
+      // Celui qui vient de voter peut désormais voir les résultats en direct
       socket.join(`ecran:${code}`);
       // Envoie les nouveaux résultats aux écrans de résultats et aux votants,
       // même s'ils sont connectés à un autre Pod
       io.to(`ecran:${code}`).emit("resultats", await resultats(code));
-      reponse({ ok: true, mes: await mesVotes(code, id, r.options.length) });
-    }
-    socket.on("voter", safe((data = {}, ack) =>
-      traiterVote(data, typeof ack === "function" ? ack : () => {}, true)));
-    socket.on("retirer-vote", safe((data = {}, ack) =>
-      traiterVote(data, typeof ack === "function" ? ack : () => {}, false)));
+      reponse({ ok: true, choix });
+    }));
 
     socket.on("disconnect", () => {
       console.log(`[${POD}] client ${socket.id} déconnecté`);
