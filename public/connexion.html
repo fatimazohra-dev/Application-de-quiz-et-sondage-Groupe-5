@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <h1 id="titre">Connexion</h1>
+  <p class="sous-titre" id="sous-titre">Connecte-toi pour voter et retrouver tes sondages.</p>
+
+  <div class="carte">
+    <div class="onglets" role="tablist" aria-label="Connexion ou inscription">
+      <button type="button" role="tab" id="onglet-connexion" aria-selected="true">Se connecter</button>
+      <button type="button" role="tab" id="onglet-inscription" aria-selected="false">Créer un compte</button>
+    </div>
+
+    <form id="form" novalidate>
+      <label for="username">Nom d'utilisateur</label>
+      <input type="text" id="username" autocomplete="username" maxlength="20" autocapitalize="none" spellcheck="false">
+      <p class="aide" id="aide-nom" hidden>3 à 20 caractères : lettres, chiffres, _ . -</p>
+
+      <label for="password" style="margin-top:16px">Mot de passe</label>
+      <input type="password" id="password" autocomplete="current-password" maxlength="100">
+      <p class="aide" id="aide-mdp" hidden>6 caractères minimum.</p>
+
+      <div id="bloc-confirmation" hidden>
+        <label for="confirmation" style="margin-top:16px">Confirmer le mot de passe</label>
+        <input type="password" id="confirmation" autocomplete="new-password" maxlength="100">
+      </div>
+
+      <p class="erreur" id="erreur" role="alert"></p>
+      <div style="margin-top:20px"><button type="submit" id="envoyer">Se connecter</button></div>
+    </form>
+  </div>
+</main>
+<script>
+  // Où revenir après la connexion (uniquement une page du site)
+  const brut = new URLSearchParams(location.search).get("suite") || "";
+  const suite = /^[A-Za-z0-9_-]+\.html(\?[A-Za-z0-9_=&%.-]*)?$/.test(brut) ? brut : "mon-espace.html";
+
+  let inscription = new URLSearchParams(location.search).get("mode") === "inscription";
+  const $ = (id) => document.getElementById(id);
+
+  function afficherMode() {
+    $("onglet-connexion").setAttribute("aria-selected", String(!inscription));
+    $("onglet-inscription").setAttribute("aria-selected", String(inscription));
+    $("titre").textContent = inscription ? "Créer un compte" : "Connexion";
+    $("sous-titre").textContent = inscription
+      ? "C'est gratuit et rapide : un nom et un mot de passe suffisent."
+      : "Connecte-toi pour voter et retrouver tes sondages.";
+    $("envoyer").textContent = inscription ? "Créer mon compte" : "Se connecter";
+    $("bloc-confirmation").hidden = !inscription;
+    $("aide-nom").hidden = !inscription;
+    $("aide-mdp").hidden = !inscription;
+    $("password").autocomplete = inscription ? "new-password" : "current-password";
+    $("erreur").textContent = "";
+  }
+  $("onglet-connexion").addEventListener("click", () => { inscription = false; afficherMode(); });
+  $("onglet-inscription").addEventListener("click", () => { inscription = true; afficherMode(); });
+  afficherMode();
+
+  // Déjà connecté : on passe directement à la suite
+  QL.moi.then((u) => { if (u) location.replace(suite); });
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const erreur = $("erreur");
+    erreur.textContent = "";
+    const username = $("username").value.trim();
+    const password = $("password").value;
+    if (!username || !password) { erreur.textContent = "Remplis le nom d'utilisateur et le mot de passe."; return; }
+    if (inscription) {
+      if (password.length < 6) { erreur.textContent = "Le mot de passe doit contenir au moins 6 caractères."; return; }
+      if (password !== $("confirmation").value) { erreur.textContent = "Les deux mots de passe ne sont pas identiques."; return; }
+    }
+    const bouton = $("envoyer");
+    const texte = bouton.textContent;
+    bouton.disabled = true; bouton.textContent = "Patiente…";
+    try {
+      const rep = await fetch(inscription ? "/api/inscription" : "/api/connexion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await rep.json();
+      if (!rep.ok) throw new Error(data.erreur || "Erreur inattendue.");
+      location.href = suite;
+    } catch (err) {
+      erreur.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessaie." : err.message;
+      bouton.disabled = false; bouton.textContent = texte;
+    }
+  });
+</script>
+</body>
+</html>

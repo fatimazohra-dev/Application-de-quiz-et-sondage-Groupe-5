@@ -22,7 +22,8 @@ RUN curl -fsSL -o /usr/local/bin/kubectl \
 # Plugins nécessaires au Jenkinsfile (+ ceux de l'assistant "suggested plugins" utiles ici)
 RUN jenkins-plugin-cli --plugins \
       workflow-aggregator git github credentials credentials-binding \
-      plain-credentials timestamper docker-workflow
+      plain-credentials timestamper docker-workflow \
+      pipeline-graph-view pipeline-stage-view
 
 # root : accès au socket Docker de l'hôte sans gestion de groupe
 USER root
