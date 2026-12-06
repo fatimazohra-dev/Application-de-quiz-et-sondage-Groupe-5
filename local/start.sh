@@ -1,37 +1,60 @@
+
 #!/usr/bin/env bash
-# Lance toute la stack Quiz Live sur ce PC (Mac / Linux, Docker Desktop ou Docker Engine).
-#   bash local/start.sh
-# Prérequis : Docker démarré + jenkins-home.tar.gz copié dans le dossier local/
-set -euo pipefail
-cd "$(dirname "$0")"
+set -e
 
-docker info >/dev/null 2>&1 || { echo "Docker n'est pas démarré."; exit 1; }
+# Toujours travailler depuis le dossier du script
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
-VOL=quiz-live-jenkins-data
-if ! docker volume inspect "$VOL" >/dev/null 2>&1; then
-  [ -f jenkins-home.tar.gz ] || { echo "jenkins-home.tar.gz manquant dans $(pwd) (demandez-le à Anass)."; exit 1; }
-  echo "==> Restauration de l'état Jenkins (première fois)"
-  docker volume create "$VOL" >/dev/null
-  docker run --rm -v "$VOL:/data" -v "$(pwd):/backup" alpine:3.20 tar xzf /backup/jenkins-home.tar.gz -C /data \
-    || { docker volume rm "$VOL" >/dev/null; echo "Échec de la restauration"; exit 1; }
-else
-  echo "==> État Jenkins déjà présent (volume $VOL)"
-fi
+# Chemin Windows compatible avec Docker Desktop
+SCRIPT_DIR_WIN="$(cygpath -m "$SCRIPT_DIR")"
 
-echo "==> Démarrage de k3s + Jenkins (la 1re fois : ~5-10 min)"
-docker compose up -d --build
+# Éviter la conversion automatique des chemins par Git Bash
+export MSYS_NO_PATHCONV=1
 
-echo "==> Déploiement de l'application dans le cluster"
-docker compose logs -f deploy
-if [ "$(docker inspect -f '{{.State.ExitCode}}' quiz-live-local-deploy-1)" != "0" ]; then
-  echo "Le déploiement initial a échoué. Relancez : docker compose -f local/docker-compose.yml up deploy"
+# Même nom que le volume déclaré dans docker-compose.yml
+VOL="quiz-live-jenkins-data"
+
+echo "==> Vérification de Docker"
+docker info >/dev/null 2>&1 || {
+  echo "ERREUR : Docker Desktop n'est pas démarré."
+  exit 1
+}
+
+echo "==> Vérification de l'archive Jenkins"
+if [ ! -f "$SCRIPT_DIR/jenkins-home.tar.gz" ]; then
+  echo "ERREUR : jenkins-home.tar.gz introuvable dans $SCRIPT_DIR"
   exit 1
 fi
 
-echo "==> Attente de Jenkins"
-until curl -fs -o /dev/null http://localhost:8082/login 2>/dev/null; do sleep 3; done
+echo "==> Création du volume Jenkins"
+docker volume create "$VOL" >/dev/null
 
-echo
-echo "Jenkins     : http://localhost:8082"
-echo "Application : http://localhost:30080"
-echo "Arrêter     : docker compose -f local/docker-compose.yml stop"
+echo "==> Vérification des données Jenkins"
+if docker run --rm \
+  --mount "type=volume,source=$VOL,target=/data" \
+  alpine:3.20 \
+  sh -c 'test -f /data/config.xml'
+then
+  echo "==> Données Jenkins déjà présentes : restauration ignorée."
+else
+  echo "==> Restauration de la sauvegarde Jenkins"
+
+  docker run --rm \
+    --mount "type=volume,source=$VOL,target=/data" \
+    --mount "type=bind,source=$SCRIPT_DIR_WIN,target=/backup" \
+    alpine:3.20 \
+    sh -c 'tar xzf /backup/jenkins-home.tar.gz -C /data'
+
+  echo "==> Restauration terminée."
+fi
+
+echo "==> Construction et démarrage des services"
+cd "$SCRIPT_DIR"
+
+docker compose up -d --build
+
+echo ""
+echo "======================================"
+echo " Jenkins et les services sont lancés !"
+echo " Jenkins : http://localhost:8082"
+echo "======================================"
