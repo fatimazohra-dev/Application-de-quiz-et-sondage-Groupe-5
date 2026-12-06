@@ -42,4 +42,7 @@ do {
 Write-Host ""
 Write-Host "Jenkins     : http://localhost:8082" -ForegroundColor Green
 Write-Host "Application : http://localhost:30080" -ForegroundColor Green
+Write-Host "Grafana     : http://localhost:30030  (admin / quizlive)" -ForegroundColor Green
+Write-Host "Prometheus  : http://localhost:30090" -ForegroundColor Green
+Write-Host "Nagios      : http://localhost:8090   (nagiosadmin / quizlive)" -ForegroundColor Green
 Write-Host "Arreter     : docker compose -f local\docker-compose.yml stop"

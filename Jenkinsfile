@@ -78,6 +78,15 @@ pipeline {
         script { env.DEPLOY_STARTED = 'true' }   // utilisé par le rollback
         withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
           sh '''
+            # Monitoring : ce qui est dans k8s/monitoring/ est appliqué à chaque build.
+            # Les Pods de monitoring redémarrent seulement si ce dossier a changé (révision Git).
+            kubectl apply -f k8s/monitoring/
+            REV=$(git log -1 --format=%h -- k8s/monitoring)
+            for d in prometheus grafana loki alloy; do
+              kubectl -n monitoring patch deployment $d --type merge \
+                -p "{\\"spec\\":{\\"template\\":{\\"metadata\\":{\\"annotations\\":{\\"quiz-live/config-rev\\":\\"$REV\\"}}}}}"
+            done
+
             kubectl apply -f k8s/redis.yaml
             # Remplace l'image du manifest par la version de ce build
             sed "s|image: .*quiz-live:.*|image: $IMAGE:$TAG|" k8s/app.yaml | kubectl apply -f -

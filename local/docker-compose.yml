@@ -3,6 +3,8 @@
 #    - k3s      : cluster Kubernetes 1.37 dans un conteneur (remplace Minikube)
 #    - deploy   : remet l'application dans le cluster au premier démarrage
 #    - jenkins  : le même Jenkins que sur la VM (jobs, historique, credentials)
+#    - nagios   : supervision (application, réplicas, Jenkins, Prometheus, Grafana)
+#  Monitoring dans le cluster (k8s/monitoring) : Prometheus, Grafana, Loki, Alloy
 #  Lancement : local/start.ps1 (Windows) ou local/start.sh (Mac/Linux)
 # =============================================================================
 name: quiz-live-local
@@ -23,6 +25,8 @@ services:
       - /var/run
     ports:
       - "30080:30080"   # application Quiz Live (NodePort du Service)
+      - "30030:30030"   # Grafana
+      - "30090:30090"   # Prometheus
       - "6443:6443"     # API Kubernetes (kubectl depuis le PC, facultatif)
     volumes:
       - k3s-data:/var/lib/rancher/k3s
@@ -54,6 +58,21 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - kubeconfig:/k3s:ro
       - ./init.groovy.d:/var/jenkins_home/init.groovy.d:ro
+    restart: unless-stopped
+
+  nagios:
+    image: jasonrivers/nagios:4.5.12
+    depends_on:
+      - k3s
+      - jenkins
+    ports:
+      - "8090:80"
+    environment:
+      NAGIOSADMIN_USER: nagiosadmin
+      NAGIOSADMIN_PASS: quizlive
+    volumes:
+      - ./nagios/conf.d:/opt/nagios/etc/conf.d:ro
+      - ./nagios/plugins:/opt/nagios/libexec/quiz:ro
     restart: unless-stopped
 
 volumes:

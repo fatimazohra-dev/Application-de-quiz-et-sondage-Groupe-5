@@ -80,3 +80,13 @@ test("un sondage valide renvoie un code à 4 chiffres, visible dans Mes sondages
   assert.strictEqual(qr.status, 200);
   assert.match(qr.headers.get("content-type"), /svg/);
 });
+
+test("GET /metrics expose les métriques Prometheus de l'application", async () => {
+  const r = await fetch(`${BASE}/metrics`);
+  assert.strictEqual(r.status, 200);
+  const texte = await r.text();
+  for (const nom of ["quiz_http_requests_total", "quiz_sondages_crees_total", "quiz_websocket_connections", "process_cpu_seconds_total"]) {
+    assert.ok(texte.includes(nom), `métrique ${nom} absente`);
+  }
+  assert.match(texte, /quiz_sondages_crees_total \d+/);
+});
