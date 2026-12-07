@@ -17,6 +17,10 @@ services:
       - --disable=traefik
       - --disable=metrics-server
       - --tls-san=k3s
+      # Nom de nœud FIXE : sinon il prend le nom d'hôte du conteneur, qui change
+      # quand le conteneur est recréé (docker compose up -d après une modification)
+      # -> ancien nœud NotReady, Pods bloqués en Terminating, volumes inaccessibles.
+      - --node-name=quiz-node
       - --write-kubeconfig=/output/kubeconfig.yaml
       - --write-kubeconfig-mode=644
     privileged: true
