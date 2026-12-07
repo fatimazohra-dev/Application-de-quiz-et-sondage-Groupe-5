@@ -1,0 +1,10 @@
+# Scripts exécutés sous Linux par Jenkins : toujours en fin de ligne LF
+*.sh        text eol=lf
+Jenkinsfile text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.groovy    text eol=lf
+*.ps1       text eol=crlf
+*.cfg       text eol=lf
+*.alloy     text eol=lf
+*.json      text eol=lf

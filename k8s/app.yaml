@@ -17,6 +17,10 @@ spec:
     metadata:
       labels:
         app: quiz-live
+      annotations:                      # Prometheus lit GET /metrics sur chaque Pod
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3000"
+        prometheus.io/path: /metrics
     spec:
       terminationGracePeriodSeconds: 30
       containers:
@@ -62,3 +66,4 @@ spec:
   ports:
     - port: 80
       targetPort: 3000
+      nodePort: 30080             # port fixe (même adresse pour toute l'équipe)

@@ -1,0 +1,6 @@
+# Monitoring de Quiz Live : Prometheus (métriques), Loki + Alloy (logs), Grafana (tableaux de bord)
+# Déployé automatiquement par local/scripts/deploy-initial.sh et par le Jenkinsfile (étape Deploy).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

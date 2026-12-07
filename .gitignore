@@ -1,1 +1,3 @@
 node_modules
+# État Jenkins exporté : contient des credentials, ne jamais committer
+jenkins-home.tar.gz

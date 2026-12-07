@@ -4,11 +4,13 @@
   "description": "Sondages en temps réel - mini-projet DevOps II",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
     "express": "^4.19.2",
+    "prom-client": "^15.1.3",
     "qrcode": "^1.5.4",
     "redis": "^4.6.13",
     "socket.io": "^4.7.5"

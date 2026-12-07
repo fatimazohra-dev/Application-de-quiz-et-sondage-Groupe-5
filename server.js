@@ -8,6 +8,7 @@ const { Server } = require("socket.io");
 const { createClient } = require("redis");
 const { createAdapter } = require("@socket.io/redis-adapter");
 const QRCode = require("qrcode");
+const { metriques, mesurerHttp, exposer } = require("./metrics");
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -40,6 +41,7 @@ redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
 redis.call('HINCRBY', KEYS[2], ARGV[2], 1)
 redis.call('EXPIRE', KEYS[1], ARGV[3])
 redis.call('EXPIRE', KEYS[2], ARGV[3])
+if ancien then return 2 end
 return 1
 `;
 
@@ -54,6 +56,7 @@ async function main() {
   const app = express();
   app.set("trust proxy", 1); // derrière l'Ingress : bon protocole / hôte dans req
   app.disable("x-powered-by");
+  app.use(mesurerHttp);
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff",
@@ -115,6 +118,7 @@ async function main() {
       next();
     } catch (e) {
       console.error(`[${POD}] auth :`, e.message);
+      metriques.erreurs.inc({ source: "auth" });
       res.status(500).json({ erreur: "Le serveur est indisponible, réessayez." });
     }
   }
@@ -125,6 +129,7 @@ async function main() {
       await fn(req, res);
     } catch (e) {
       console.error(`[${POD}] erreur :`, e.message);
+      metriques.erreurs.inc({ source: "http" });
       if (!res.headersSent) res.status(500).json({ erreur: "Le serveur est indisponible, réessayez." });
     }
   };
@@ -149,6 +154,7 @@ async function main() {
     await redis.hSet(`user:${id}`, { sel, hash: await hacher(mdp, sel), creeLe: String(Date.now()) });
     await ouvrirConnexion(req, res, id);
     console.log(`[${POD}] compte créé : ${id}`);
+    metriques.comptes.inc();
     res.json({ username: nom });
   }));
 
@@ -156,7 +162,10 @@ async function main() {
     if (await tropDEssais(req, res)) return;
     const id = String(req.body.username || "").trim().toLowerCase();
     const mdp = String(req.body.password || "");
-    const echec = () => res.status(401).json({ erreur: "Nom d'utilisateur ou mot de passe incorrect." });
+    const echec = () => {
+      metriques.connexions.inc({ resultat: "echec" });
+      return res.status(401).json({ erreur: "Nom d'utilisateur ou mot de passe incorrect." });
+    };
     if (!/^[a-z0-9_.-]{3,20}$/.test(id) || mdp.length > 100) return echec();
     const u = await redis.hGetAll(`user:${id}`);
     if (!u.hash) return echec();
@@ -165,6 +174,7 @@ async function main() {
     if (attendu.length !== recu.length || !crypto.timingSafeEqual(attendu, recu)) return echec();
     await ouvrirConnexion(req, res, id);
     console.log(`[${POD}] connexion : ${id}`);
+    metriques.connexions.inc({ resultat: "succes" });
     res.json({ username: u.nom });
   }));
 
@@ -198,12 +208,16 @@ async function main() {
     };
   }
 
+  // Métriques pour Prometheus
+  app.get("/metrics", exposer);
+
   // Vérification de santé (utile pour Kubernetes et Nagios)
   app.get("/health", async (req, res) => {
     try {
       await redis.ping();
       res.status(200).send(`ok ${POD}`);
     } catch (e) {
+      metriques.erreurs.inc({ source: "redis" });
       res.status(500).send("redis indisponible");
     }
   });
@@ -240,6 +254,7 @@ async function main() {
     await redis.expire(`session:${code}`, DUREE_SONDAGE);
     await redis.zAdd(`user:${req.user.id}:sondages`, { score: maintenant, value: code });
     console.log(`[${POD}] session ${code} créée par ${req.user.id}`);
+    metriques.sondages.inc();
     res.json({ code });
   }));
 
@@ -296,6 +311,7 @@ async function main() {
         await handler(...args);
       } catch (e) {
         console.error(`[${POD}] erreur :`, e.message);
+        metriques.erreurs.inc({ source: "websocket" });
       }
     };
   }
@@ -303,6 +319,7 @@ async function main() {
   io.on("connection", (socket) => {
     console.log(`[${POD}] client ${socket.id} connecté (${socket.data.user ? socket.data.user.id : "anonyme"})`);
     socket.emit("pod", POD);
+    metriques.websockets.inc();
 
     // Un participant rejoint : il reçoit la question, les options et son vote actuel.
     // S'il a déjà voté, il reçoit aussi les résultats en direct.
@@ -352,11 +369,12 @@ async function main() {
         return reponse({ ok: false, erreur: "Choix invalide." });
       }
       const id = socket.data.user.id;
-      await redis.eval(SCRIPT_VOTE, {
+      const change = await redis.eval(SCRIPT_VOTE, {
         keys: [`voters:${code}`, `votes:${code}`],
         arguments: [id, String(choix), String(DUREE_SONDAGE)],
       });
       await redis.hSet(`user:${id}:votes`, code, String(choix));
+      if (change) metriques.votes.inc({ type: change === 2 ? "modifie" : "nouveau" });
       console.log(`[${POD}] vote de ${id} : session ${code}, option ${choix}`);
       // Celui qui vient de voter peut désormais voir les résultats en direct
       socket.join(`ecran:${code}`);
@@ -368,6 +386,7 @@ async function main() {
 
     socket.on("disconnect", () => {
       console.log(`[${POD}] client ${socket.id} déconnecté`);
+      metriques.websockets.dec();
     });
   });
 
