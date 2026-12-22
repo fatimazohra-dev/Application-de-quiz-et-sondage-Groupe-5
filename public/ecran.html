@@ -64,6 +64,7 @@
     document.getElementById("question").textContent = "Sondage introuvable";
   });
   socket.on("resultats", (r) => {
+    if (r.type === "quiz") return location.replace("quiz-ecran.html?code=" + encodeURIComponent(code));
     document.getElementById("question").textContent = r.question;
     document.getElementById("total").replaceChildren(
       Object.assign(document.createElement("strong"), { textContent: r.total }),

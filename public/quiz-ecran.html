@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Écran du quiz · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="common.js"></script>
+</head>
+<body>
+<main class="large">
+  <div class="grille-2">
+    <aside class="carte panneau-code" aria-label="Rejoindre le quiz">
+      <p class="adresse">Rejoignez sur <strong id="adresse"></strong><br>avec le code</p>
+      <p class="code" id="code" aria-label="Code du quiz"></p>
+      <img class="qr" id="qr" alt="QR code pour rejoindre le quiz" hidden>
+      <p class="petit"><strong id="participants">0</strong> participant(s) au classement</p>
+      <div class="actions" id="pilotage" hidden style="margin-top:16px">
+        <button type="button" id="action">Commencer le quiz</button>
+      </div>
+      <div class="actions" style="margin-top:10px">
+        <button type="button" class="discret" id="plein">Plein écran</button>
+      </div>
+      <p class="erreur" id="erreur" role="alert"></p>
+    </aside>
+
+    <section class="carte ecran-resultats" aria-live="polite">
+      <div class="rangee" style="margin-bottom:10px">
+        <span class="etape" id="etape"></span>
+        <span class="pastille attente" id="etat" role="status">Connexion…</span>
+      </div>
+      <p class="petit" id="titre" style="margin:0 0 4px"></p>
+      <h1 class="question-ecran" id="question">Chargement…</h1>
+      <p class="total-ecran" id="total"></p>
+      <div id="resultats"></div>
+      <div id="bloc-classement" hidden>
+        <h2>Classement</h2>
+        <ol class="classement" id="classement"></ol>
+      </div>
+    </section>
+  </div>
+  <p class="petit pied-serveur" id="pod"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const code = new URLSearchParams(location.search).get("code") || "";
+  $("code").textContent = code;
+  $("adresse").textContent = location.host;
+  $("qr").onload = () => { $("qr").hidden = false; };
+  $("qr").src = "/api/qr?code=" + encodeURIComponent(code);
+  $("plein").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+  });
+
+  const socket = io({ transports: ["websocket"] });
+  QL.suivreConnexion(socket, $("etat"));
+  socket.on("pod", (nom) => { $("pod").textContent = "Serveur : " + nom; });
+
+  let etat = null;
+  let indexAffiche = null;
+
+  socket.on("connect", () => {
+    socket.emit("quiz-rejoindre", code, (rep) => {
+      if (!rep || !rep.ok) { $("question").textContent = "Quiz introuvable"; return; }
+      $("pilotage").hidden = !rep.animateur;
+      afficher(rep.etat);
+    });
+  });
+  socket.on("quiz-etat", (e) => afficher(e));
+
+  // Un seul bouton qui change selon l'étape : Commencer → Révéler → Question suivante → Terminer
+  $("action").addEventListener("click", () => {
+    if (!etat) return;
+    const action = etat.index >= 0 && !etat.revele ? "reveler" : "suivante";
+    $("action").disabled = true;
+    socket.emit("quiz-animer", { code, action }, (rep) => {
+      $("action").disabled = false;
+      $("erreur").textContent = rep && rep.ok ? "" : (rep && rep.erreur) || "Action impossible.";
+    });
+  });
+
+  function afficher(e) {
+    etat = e;
+    $("titre").textContent = e.titre;
+    $("participants").textContent = e.participants;
+    if (e.index !== indexAffiche) { $("resultats").textContent = ""; indexAffiche = e.index; }
+    const bouton = $("action");
+    if (e.termine) {
+      $("etape").textContent = "Terminé";
+      $("question").textContent = "Classement final";
+      $("total").textContent = "";
+      $("resultats").textContent = "";
+      $("pilotage").hidden = true;
+    } else if (e.index < 0) {
+      $("etape").textContent = e.nb + " question" + (e.nb > 1 ? "s" : "");
+      $("question").textContent = "Scannez le QR code pour rejoindre le quiz";
+      $("total").textContent = "";
+      bouton.textContent = "Commencer le quiz";
+    } else {
+      $("etape").textContent = "Question " + (e.index + 1) + " / " + e.nb;
+      $("question").textContent = e.question;
+      $("total").textContent = QL.pluriel(e.total, "réponse");
+      QL.afficherResultats($("resultats"), e, null);
+      bouton.textContent = !e.revele ? "Révéler la bonne réponse" : e.index + 1 < e.nb ? "Question suivante" : "Terminer et voir le classement";
+    }
+    $("bloc-classement").hidden = !(e.revele || e.termine);
+    if (e.revele || e.termine) QL.afficherClassement($("classement"), e.classement);
+  }
+</script>
+</body>
+</html>

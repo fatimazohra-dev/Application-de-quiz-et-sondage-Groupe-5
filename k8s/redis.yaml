@@ -1,10 +1,26 @@
 # Redis : stocke les sondages et les votes, et relie les Pods entre eux
+# Les données sont sur un volume persistant (PVC) : elles survivent au redémarrage du Pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-donnees
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # pas de storageClassName : classe par défaut du cluster (local-path sur k3s, standard sur Minikube)
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: redis
 spec:
   replicas: 1
+  strategy:
+    type: Recreate             # le volume ne peut être monté que par un seul Pod à la fois
+    rollingUpdate: null        # efface l'ancien réglage RollingUpdate lors du « kubectl apply »
   selector:
     matchLabels:
       app: redis
@@ -16,8 +32,23 @@ spec:
       containers:
         - name: redis
           image: redis:7-alpine
+          # AOF : chaque écriture est enregistrée sur le disque (volume persistant).
+          # Si le Pod Redis redémarre, les sondages, quiz, votes et comptes sont conservés.
+          args: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
           ports:
             - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          volumeMounts:
+            - name: donnees
+              mountPath: /data
+      volumes:
+        - name: donnees
+          persistentVolumeClaim:
+            claimName: redis-donnees
 ---
 apiVersion: v1
 kind: Service

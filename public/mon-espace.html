@@ -50,7 +50,7 @@
     const c = QL.el("article", "carte sondage");
     const tete = QL.el("div", "rangee");
     const bloc = QL.el("div");
-    bloc.append(QL.el("h2", "", s.question));
+    bloc.append(QL.el("h2", "", s.type === "quiz" ? "Quiz : " + s.titre : s.question));
     const meta = QL.el("p", "petit meta");
     meta.append("Code ", QL.el("strong", "", s.code), " · " + QL.pluriel(s.total, "vote") + " · " + QL.dateFr(s.creeLe));
     bloc.append(meta);

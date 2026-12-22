@@ -94,6 +94,7 @@
     }
 
     socket.on("question", (r) => {
+      if (r.type === "quiz") return location.replace("quiz.html?code=" + encodeURIComponent(code));
       $("question").textContent = r.question;
       monChoix = r.monChoix;
       if (!options) { options = r.options; construire(); }
