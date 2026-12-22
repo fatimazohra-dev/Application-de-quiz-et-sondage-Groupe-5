@@ -30,6 +30,9 @@ Puis ouvre http://localhost:3000 dans ton navigateur.
 | `public/connexion.html` | Connexion et création de compte |
 | `public/mon-espace.html` | Mes sondages (animateur) et mes votes (participant) |
 | `public/ecran.html` | Écran de projection : code, QR code et résultats en direct |
+| `public/creer-quiz.html` | Création d'un quiz (questions + bonne réponse) |
+| `public/quiz.html` | Page du participant au quiz (réponse, correction, score, rang) |
+| `public/quiz-ecran.html` | Écran du quiz : pilotage par l'animateur, réponses en direct, classement |
 | `public/style.css` | L'apparence (feuille de style commune) |
 | `public/common.js` | Code partagé : en-tête, barres de résultats animées, état de connexion |
 | `public/favicon.svg` | Icône de l'application |
@@ -69,31 +72,33 @@ Redis stocke les sondages et les votes, et permet à plusieurs copies du serveur
 (plusieurs Pods Kubernetes) de se transmettre les résultats. Sans lui, un vote reçu
 par un Pod ne serait pas vu par les clients connectés à un autre Pod.
 
-## Les étapes suivantes
+## Mode quiz (bonnes réponses, points, classement)
 
-1. Git : `git init`, `git add .`, `git commit -m "Première version"`, puis envoyer sur GitHub.
-2. Kubernetes : fichiers Deployment (plusieurs réplicas), Service, Ingress avec affinité de session.
-3. Jenkins : un `Jenkinsfile` (build, test, image Docker, déploiement).
-4. Nagios : vérifier `/health` et le nombre de réplicas prêts.
+En plus des sondages, l'animateur peut créer un **quiz** (`creer-quiz.html`) : 1 à 20 questions,
+chacune avec sa bonne réponse.
 
-Le serveur écrit le nom du Pod dans ses logs (`[nom-du-pod] ...`) : c'est ce qui servira à
-prouver, pendant la démo, qu'un client reste connecté au même Pod.
+1. L'écran de projection (`quiz-ecran.html`) affiche le QR code ; les participants attendent.
+2. L'animateur clique **Commencer**, puis pour chaque question **Révéler la bonne réponse**, puis
+   **Question suivante**. Seul le créateur du quiz peut piloter (vérifié côté serveur).
+3. Une seule réponse par participant et par question. Bonne réponse = 1000 points moins 20 par
+   seconde de réflexion (500 minimum).
+4. Après chaque révélation : bonne réponse en vert et **classement** en direct (sorted set Redis
+   `classement:CODE`), sur l'écran et sur chaque téléphone, quel que soit le Pod.
 
-## Qui voit les résultats ?
+Le même code à 4 chiffres et le même QR code fonctionnent pour un sondage ou un quiz :
+`vote.html` et `ecran.html` redirigent automatiquement vers les pages du quiz.
 
-- L'écran commun `ecran.html?code=XXXX` affiche les résultats en direct (accessible avec le code).
-- Chaque participant voit aussi les résultats en direct sur sa page, **une fois qu'il a voté**.
+## DevOps : où trouver quoi
 
-## Déploiement sur Kubernetes (Minikube)
+| Exigence | Fichiers |
+|---|---|
+| Git | ce dépôt, branches + pull requests |
+| CI/CD Jenkins | `Jenkinsfile` (build, tests, push, déploiement, smoke test, rollback), `jenkins/` |
+| Docker | `Dockerfile`, `docker-compose.yml`, `docker-compose.ci.yml` |
+| Kubernetes | `k8s/app.yaml` (3 réplicas, probes, rolling update, preStop, Service avec affinité), `k8s/redis.yaml` (volume persistant), `k8s/ingress.yaml` (affinité par cookie) |
+| Nagios | `local/nagios/` (sondes `/health`, réplicas prêts, contact et notifications) |
+| Supervision complémentaire | `k8s/monitoring/` (Prometheus, Grafana, Loki), `docs/MONITORING.md` |
+| Démonstration | **`docs/DEMO.md`** : les 6 points de l'énoncé, dans l'ordre, avec les commandes |
 
-```bash
-minikube start
-docker build -t quiz-live:1.0 .
-minikube image load quiz-live:1.0
-kubectl apply -f k8s/redis.yaml
-kubectl apply -f k8s/app.yaml
-kubectl get pods
-minikube service quiz-live --url
-```
-
-Le fichier `k8s/ingress.yaml` (affinité de session par cookie) est optionnel et sert pour l'étape suivante.
+Le serveur écrit le nom du Pod dans ses logs (`[nom-du-pod] ...`) : c'est ce qui prouve,
+pendant la démo, qu'un client reste connecté au même Pod.

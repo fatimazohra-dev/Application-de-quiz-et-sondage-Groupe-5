@@ -1,3 +1,8 @@
 node_modules
 # État Jenkins exporté : contient des credentials, ne jamais committer
 jenkins-home.tar.gz
+
+# Sauvegarde Redis locale (créée par redis-server), ne pas committer
+dump.rdb
+*.aof
+appendonlydir/

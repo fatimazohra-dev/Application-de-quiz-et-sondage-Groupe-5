@@ -83,6 +83,10 @@ redémarrages · **logs de tous les Pods** (Loki).
 `Redis - replicas prets` · `API Kubernetes` · `Prometheus` · `Prometheus - alertes actives` ·
 `Grafana` · `Jenkins - interface web`.
 
+Les sondes « replicas prets » lisent `kube_deployment_status_replicas_ready` (au moins 3 prêts
+attendus pour quiz-live, 1 pour Redis). Les alertes vont au contact `equipe-quiz`, qui les écrit
+dans `/opt/nagios/var/alertes-quiz.log` du conteneur Nagios. Démonstration pas à pas : [DEMO.md](DEMO.md).
+
 ---
 
 ## 3. Démonstration (5 minutes)

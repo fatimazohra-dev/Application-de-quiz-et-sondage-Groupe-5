@@ -25,6 +25,15 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: quiz-live
+          # Arrêt en douceur pendant une mise à jour : Kubernetes retire d'abord le Pod
+          # du Service, on attend 5 s que ce retrait soit appliqué partout, puis le
+          # serveur reçoit SIGTERM. Les clients WebSocket de ce Pod sont alors
+          # déconnectés proprement et Socket.IO les reconnecte tout seul sur un autre Pod
+          # (les votes sont dans Redis : rien n'est perdu).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           image: quiz-live:1.0
           imagePullPolicy: IfNotPresent   # l'image est chargée à la main dans Minikube
           ports:
