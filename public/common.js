@@ -90,6 +90,7 @@
       const pct = r.total ? Math.round((o.votes / r.total) * 100) : 0;
       const ligne = zone.children[i];
       ligne.classList.toggle("tete", max > 0 && o.votes === max);
+      ligne.classList.toggle("bonne-reponse", r.bonne === i); // quiz : bonne réponse révélée
       const nom = ligne.querySelector(".nom");
       nom.textContent = o.texte;
       if (monChoix === i) nom.append(el("span", "moi", "Ton vote"));
@@ -115,12 +116,25 @@
     socket.io.on("reconnect_attempt", () => etat("attente", "Reconnexion…"));
   }
 
+  // Classement d'un quiz (10 premiers)
+  function afficherClassement(liste, classement) {
+    liste.textContent = "";
+    if (!classement.length) liste.append(el("li", "", "Personne n'a encore répondu."));
+    classement.forEach((c) => {
+      const li = el("li");
+      const pts = el("span", "pts");
+      pts.append(el("b", "", String(c.points)), document.createTextNode(" pts"));
+      li.append(el("span", "", c.nom), pts);
+      liste.append(li);
+    });
+  }
+
   function pluriel(n, mot) { return n + " " + mot + (n > 1 ? "s" : ""); }
 
   function dateFr(ms) {
     return ms ? new Date(ms).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "";
   }
 
-  window.QL = { el, moi, exiger, afficherResultats, suivreConnexion, pluriel, dateFr };
+  window.QL = { el, moi, exiger, afficherResultats, afficherClassement, suivreConnexion, pluriel, dateFr };
   document.addEventListener("DOMContentLoaded", habillage);
 })();

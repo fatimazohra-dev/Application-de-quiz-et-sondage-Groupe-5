@@ -45,6 +45,43 @@ if ancien then return 2 end
 return 1
 `;
 
+// Quiz : une seule réponse par utilisateur et par question (pas de modification)
+const SCRIPT_REPONSE_QUIZ = `
+if redis.call('HSETNX', KEYS[1], ARGV[1], ARGV[2]) == 0 then return 0 end
+redis.call('HINCRBY', KEYS[2], ARGV[2], 1)
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+return 1
+`;
+
+// Points d'une bonne réponse : 1000, moins 20 par seconde de réflexion (500 minimum)
+function pointsQuiz(ms) {
+  return Math.max(500, 1000 - Math.floor(ms / 1000) * 20);
+}
+
+// Vérifie et nettoie les questions d'un quiz envoyées par l'animateur
+function lireQuestionsQuiz(brut) {
+  const liste = Array.isArray(brut) ? brut : [];
+  if (liste.length < 1 || liste.length > 20) return { erreur: "Un quiz contient entre 1 et 20 questions." };
+  const questions = [];
+  for (const [n, q] of liste.entries()) {
+    const question = String((q && q.question) || "").trim();
+    const options = (Array.isArray(q && q.options) ? q.options : []).map((o) => String(o).trim()).filter(Boolean);
+    const bonne = q && q.bonne;
+    if (!question || options.length < 2 || options.length > 6) {
+      return { erreur: `Question ${n + 1} : il faut un énoncé et entre 2 et 6 réponses.` };
+    }
+    if (question.length > 200 || options.some((o) => o.length > 80)) {
+      return { erreur: `Question ${n + 1} : énoncé 200 caractères maximum, réponses 80 maximum.` };
+    }
+    if (!Number.isInteger(bonne) || bonne < 0 || bonne >= options.length) {
+      return { erreur: `Question ${n + 1} : indiquez la bonne réponse.` };
+    }
+    questions.push({ question, options, bonne });
+  }
+  return { questions };
+}
+
 async function main() {
   // 3 connexions Redis : une pour les données, deux pour le partage entre réplicas
   const redis = createClient({ url: REDIS_URL });
@@ -192,6 +229,7 @@ async function main() {
   async function resultats(code) {
     const session = await redis.hGetAll(`session:${code}`);
     if (!session.question) return null;
+    if (session.type === "quiz") return etatQuiz(code, session);
     const options = JSON.parse(session.options);
     const votes = await redis.hGetAll(`votes:${code}`);
     const liste = options.map((texte, i) => ({
@@ -204,6 +242,45 @@ async function main() {
       question: session.question,
       options: liste,
       total,
+      creeLe: parseInt(session.creeLe || "0", 10),
+    };
+  }
+
+  // ---------- Quiz ----------
+  // État public d'un quiz : question en cours, réponses reçues, classement.
+  // La bonne réponse n'est envoyée qu'après « Révéler ».
+  async function etatQuiz(code, session) {
+    session = session || (await redis.hGetAll(`session:${code}`));
+    if (session.type !== "quiz") return null;
+    const questions = JSON.parse(session.questions);
+    const index = parseInt(session.courante, 10);
+    const revele = session.revele === "1";
+    const termine = session.termine === "1";
+    const q = questions[Math.max(0, index)];
+    const votes = index >= 0 ? await redis.hGetAll(`votes:${code}:${index}`) : {};
+    const options = q.options.map((texte, i) => ({
+      texte,
+      votes: Math.max(0, parseInt(votes[String(i)] || "0", 10)),
+    }));
+    const top = await redis.zRangeWithScores(`classement:${code}`, 0, 9, { REV: true });
+    const classement = [];
+    for (const { value, score } of top) {
+      classement.push({ nom: (await redis.hGet(`user:${value}`, "nom")) || "?", points: score });
+    }
+    return {
+      code,
+      type: "quiz",
+      titre: session.question,
+      question: index >= 0 ? q.question : session.question,
+      options,
+      total: options.reduce((somme, o) => somme + o.votes, 0),
+      index,
+      nb: questions.length,
+      revele,
+      termine,
+      bonne: revele ? q.bonne : null,
+      participants: await redis.zCard(`classement:${code}`),
+      classement,
       creeLe: parseInt(session.creeLe || "0", 10),
     };
   }
@@ -224,6 +301,15 @@ async function main() {
 
   // L'animateur (connecté) crée un sondage
   app.post("/api/sessions", authentifier, route(async (req, res) => {
+    const estQuiz = req.body.type === "quiz";
+    let questionsQuiz = null;
+    if (estQuiz) {
+      const lu = lireQuestionsQuiz(req.body.questions);
+      if (lu.erreur) return res.status(400).json({ erreur: lu.erreur });
+      questionsQuiz = lu.questions;
+      req.body.question = req.body.titre;
+      req.body.options = questionsQuiz[0].options;
+    }
     const question = String(req.body.question || "").trim();
     const options = (Array.isArray(req.body.options) ? req.body.options : [])
       .map((o) => String(o).trim())
@@ -250,10 +336,18 @@ async function main() {
       options: JSON.stringify(options),
       proprietaire: req.user.id,
       creeLe: String(maintenant),
+      ...(estQuiz && {
+        type: "quiz",
+        questions: JSON.stringify(questionsQuiz),
+        courante: "-1", // -1 : salle d'attente, le quiz n'a pas commencé
+        revele: "0",
+        termine: "0",
+        debut: "0",
+      }),
     });
     await redis.expire(`session:${code}`, DUREE_SONDAGE);
     await redis.zAdd(`user:${req.user.id}:sondages`, { score: maintenant, value: code });
-    console.log(`[${POD}] session ${code} créée par ${req.user.id}`);
+    console.log(`[${POD}] ${estQuiz ? "quiz" : "session"} ${code} créé(e) par ${req.user.id}`);
     metriques.sondages.inc();
     res.json({ code });
   }));
@@ -328,6 +422,7 @@ async function main() {
       if (!/^\d{4}$/.test(code)) return socket.emit("erreur", "Code introuvable");
       const r = await resultats(code);
       if (!r) return socket.emit("erreur", "Code introuvable");
+      if (r.type === "quiz") return socket.emit("question", { type: "quiz" }); // la page redirige
       let monChoix = null;
       if (socket.data.user) {
         const v = await redis.hGet(`voters:${code}`, socket.data.user.id);
@@ -363,7 +458,7 @@ async function main() {
       const code = String(data.code);
       if (!/^\d{4}$/.test(code)) return reponse({ ok: false, erreur: "Code introuvable" });
       const r = await resultats(code);
-      if (!r) return reponse({ ok: false, erreur: "Code introuvable" });
+      if (!r || r.type === "quiz") return reponse({ ok: false, erreur: "Code introuvable" });
       const choix = data.choix;
       if (!Number.isInteger(choix) || choix < 0 || choix >= r.options.length) {
         return reponse({ ok: false, erreur: "Choix invalide." });
@@ -382,6 +477,95 @@ async function main() {
       // même s'ils sont connectés à un autre Pod
       io.to(`ecran:${code}`).emit("resultats", await resultats(code));
       reponse({ ok: true, choix });
+    }));
+
+    // ---------- Quiz : participants et écran ----------
+    socket.on("quiz-rejoindre", safe(async (code, ack) => {
+      const reponse = typeof ack === "function" ? ack : () => {};
+      code = String(code);
+      const etat = /^\d{4}$/.test(code) ? await etatQuiz(code) : null;
+      if (!etat) return reponse({ ok: false, erreur: "Quiz introuvable" });
+      socket.join(`quiz:${code}`);
+      let monChoix = null;
+      let monScore = 0;
+      if (socket.data.user && etat.index >= 0) {
+        const v = await redis.hGet(`voters:${code}:${etat.index}`, socket.data.user.id);
+        if (v !== null && v !== undefined) monChoix = parseInt(v, 10);
+        monScore = (await redis.zScore(`classement:${code}`, socket.data.user.id)) || 0;
+      }
+      console.log(`[${POD}] client ${socket.id} a rejoint le quiz ${code}`);
+      const proprietaire = await redis.hGet(`session:${code}`, "proprietaire");
+      const animateur = !!socket.data.user && socket.data.user.id === proprietaire;
+      reponse({ ok: true, etat, monChoix, monScore, animateur });
+    }));
+
+    // Un participant répond à la question en cours (une seule réponse, non modifiable)
+    socket.on("quiz-repondre", safe(async (data = {}, ack) => {
+      const reponse = typeof ack === "function" ? ack : () => {};
+      if (!socket.data.user) return reponse({ ok: false, erreur: "Connecte-toi pour jouer." });
+      const code = String(data.code);
+      if (!/^\d{4}$/.test(code)) return reponse({ ok: false, erreur: "Quiz introuvable" });
+      const session = await redis.hGetAll(`session:${code}`);
+      if (session.type !== "quiz") return reponse({ ok: false, erreur: "Quiz introuvable" });
+      const index = parseInt(session.courante, 10);
+      if (index < 0 || session.revele === "1" || session.termine === "1" || data.index !== index) {
+        return reponse({ ok: false, erreur: "Les réponses sont fermées pour cette question." });
+      }
+      const q = JSON.parse(session.questions)[index];
+      const choix = data.choix;
+      if (!Number.isInteger(choix) || choix < 0 || choix >= q.options.length) {
+        return reponse({ ok: false, erreur: "Choix invalide." });
+      }
+      const id = socket.data.user.id;
+      const nouveau = await redis.eval(SCRIPT_REPONSE_QUIZ, {
+        keys: [`voters:${code}:${index}`, `votes:${code}:${index}`],
+        arguments: [id, String(choix), String(DUREE_SONDAGE)],
+      });
+      if (!nouveau) return reponse({ ok: false, erreur: "Tu as déjà répondu à cette question." });
+      // Tout participant apparaît au classement, même avec 0 point
+      const gain = choix === q.bonne ? pointsQuiz(Date.now() - parseInt(session.debut, 10)) : 0;
+      await redis.zIncrBy(`classement:${code}`, gain, id);
+      await redis.expire(`classement:${code}`, DUREE_SONDAGE);
+      metriques.votes.inc({ type: "quiz" });
+      console.log(`[${POD}] quiz ${code} : ${id} répond ${choix} à la question ${index + 1}`);
+      io.to(`quiz:${code}`).emit("quiz-etat", await etatQuiz(code));
+      reponse({ ok: true, choix });
+    }));
+
+    // Après la révélation, chaque participant demande son propre score
+    socket.on("quiz-score", safe(async (code, ack) => {
+      if (typeof ack !== "function" || !socket.data.user) return;
+      code = String(code);
+      const cle = `classement:${code}`;
+      const points = (await redis.zScore(cle, socket.data.user.id)) || 0;
+      const rang = await redis.zRevRank(cle, socket.data.user.id);
+      ack({ points, rang: rang === null ? null : rang + 1 });
+    }));
+
+    // ---------- Quiz : commandes de l'animateur (propriétaire uniquement) ----------
+    socket.on("quiz-animer", safe(async (data = {}, ack) => {
+      const reponse = typeof ack === "function" ? ack : () => {};
+      const code = String(data.code);
+      if (!/^\d{4}$/.test(code)) return reponse({ ok: false, erreur: "Quiz introuvable" });
+      const session = await redis.hGetAll(`session:${code}`);
+      if (session.type !== "quiz") return reponse({ ok: false, erreur: "Quiz introuvable" });
+      if (!socket.data.user || socket.data.user.id !== session.proprietaire) {
+        return reponse({ ok: false, erreur: "Seul l'animateur peut piloter le quiz." });
+      }
+      const index = parseInt(session.courante, 10);
+      const nb = JSON.parse(session.questions).length;
+      const cle = `session:${code}`;
+      if (data.action === "reveler" && index >= 0 && session.revele !== "1") {
+        await redis.hSet(cle, "revele", "1");
+      } else if (data.action === "suivante" && session.termine !== "1" && (index < 0 || session.revele === "1")) {
+        if (index + 1 >= nb) await redis.hSet(cle, "termine", "1");
+        else await redis.hSet(cle, { courante: String(index + 1), revele: "0", debut: String(Date.now()) });
+      } else {
+        return reponse({ ok: false, erreur: "Action impossible maintenant." });
+      }
+      console.log(`[${POD}] quiz ${code} : action ${data.action}`);
+      io.to(`quiz:${code}`).emit("quiz-etat", await etatQuiz(code));
+      reponse({ ok: true });
     }));
 
     socket.on("disconnect", () => {

@@ -252,3 +252,25 @@ a.bouton.bouton-nouveau { width: auto; padding: 11px 18px; font-size: .95rem; wh
   .barre, button, input { transition: none; }
   .pastille.direct::before { animation: none; }
 }
+
+/* ---------- Quiz ---------- */
+.actions .bouton { width: auto; flex: 1 1 160px; }
+.question-quiz { border: 1.5px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.question-quiz .rangee h2 { margin: 0; font-size: 1.05rem; }
+.question-quiz .option-ligne .bonne { flex: none; width: 22px; height: 22px; accent-color: var(--ok); margin: 0; }
+.etape { font-size: .85rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 4px 12px; }
+button.choix.correct { border-color: var(--ok); background: var(--ok-soft); }
+button.choix.correct .lettre { background: var(--ok); color: #fff; }
+button.choix.faux { border-color: var(--danger); background: var(--danger-soft); }
+button.choix:disabled { cursor: default; opacity: 1; }
+.ligne.bonne-reponse .barre { background: var(--ok); }
+.ligne.bonne-reponse .nom::after { content: " ✓"; color: var(--ok); }
+.classement { list-style: none; padding: 0; margin: 0; counter-reset: rang; }
+.classement li { counter-increment: rang; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; font-weight: 600; }
+.classement li:nth-child(odd) { background: var(--bg); }
+.classement li::before { content: counter(rang); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 800; }
+.classement li:first-child::before { background: #f5b301; color: #fff; }
+.classement .pts { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--soft); }
+.classement .pts b { color: var(--ink); }
+.ecran-resultats .classement li { font-size: 1.2rem; }
+.score-perso { font-size: 1.1rem; font-weight: 700; }

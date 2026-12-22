@@ -90,3 +90,34 @@ test("GET /metrics expose les métriques Prometheus de l'application", async () 
   }
   assert.match(texte, /quiz_sondages_crees_total \d+/);
 });
+
+test("un quiz sans bonne réponse est refusé (400)", async () => {
+  const r = await fetch(`${BASE}/api/sessions`, json({
+    type: "quiz", titre: "Quiz CI",
+    questions: [{ question: "2 + 2 ?", options: ["3", "4"] }],
+  }, { Cookie: cookie }));
+  assert.strictEqual(r.status, 400);
+  assert.match((await r.json()).erreur, /bonne réponse/);
+});
+
+test("un quiz valide est créé, en salle d'attente, sans révéler la bonne réponse", async () => {
+  const r = await fetch(`${BASE}/api/sessions`, json({
+    type: "quiz", titre: "Quiz CI",
+    questions: [
+      { question: "2 + 2 ?", options: ["3", "4", "5"], bonne: 1 },
+      { question: "Capitale du Maroc ?", options: ["Rabat", "Larache"], bonne: 0 },
+    ],
+  }, { Cookie: cookie }));
+  assert.strictEqual(r.status, 200);
+  const { code } = await r.json();
+  assert.match(code, /^\d{4}$/);
+
+  const mes = await (await fetch(`${BASE}/api/mes-sondages`, { headers: { Cookie: cookie } })).json();
+  const quiz = mes.find((s) => s.code === code);
+  assert.ok(quiz, "quiz absent de Mes sondages");
+  assert.strictEqual(quiz.type, "quiz");
+  assert.strictEqual(quiz.titre, "Quiz CI");
+  assert.strictEqual(quiz.nb, 2);
+  assert.strictEqual(quiz.index, -1);
+  assert.strictEqual(quiz.bonne, null);
+});

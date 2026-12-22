@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Créer un quiz · Quiz Live</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="common.js"></script>
+</head>
+<body>
+<main>
+  <h1>Créer un quiz</h1>
+  <p class="sous-titre">Ajoutez de 1 à 20 questions et cochez la bonne réponse de chacune. Les participants gagnent plus de points s'ils répondent vite.</p>
+
+  <form class="carte" id="form" novalidate>
+    <label for="titre">Titre du quiz</label>
+    <input type="text" id="titre" maxlength="200" placeholder="Révision DevOps II" autocomplete="off">
+    <hr class="separateur">
+    <div id="questions"></div>
+    <button type="button" class="discret" id="ajouter-q">+ Ajouter une question</button>
+    <hr class="separateur">
+    <button type="submit" id="creer">Créer le quiz</button>
+    <p class="erreur" id="erreur" role="alert"></p>
+  </form>
+  <p class="petit">Pour un simple sondage sans bonne réponse : <a href="creer.html">créer un sondage</a>.</p>
+</main>
+<script>
+  const MAXQ = 20, MIN = 2, MAX = 6;
+  const zone = document.getElementById("questions");
+  const erreur = document.getElementById("erreur");
+  let compteur = 0;
+
+  function renumeroter() {
+    Array.from(zone.children).forEach((bloc, n) => {
+      bloc.querySelector("h2").textContent = "Question " + (n + 1);
+      bloc.querySelector(".retirer-q").hidden = zone.children.length <= 1;
+      bloc.querySelectorAll(".option-ligne").forEach((ligne, i) => {
+        ligne.querySelector(".num").textContent = String.fromCharCode(65 + i);
+        ligne.querySelector("input[type=text]").setAttribute("aria-label", "Question " + (n + 1) + ", réponse " + String.fromCharCode(65 + i));
+        ligne.querySelector("input[type=radio]").setAttribute("aria-label", "Réponse " + String.fromCharCode(65 + i) + " est la bonne réponse");
+        ligne.querySelector(".retirer").hidden = ligne.parentNode.children.length <= MIN;
+      });
+      bloc.querySelector(".ajouter-o").hidden = bloc.querySelector(".opts").children.length >= MAX;
+    });
+    document.getElementById("ajouter-q").hidden = zone.children.length >= MAXQ;
+  }
+
+  function ajouterOption(opts, nom) {
+    if (opts.children.length >= MAX) return;
+    const ligne = QL.el("div", "option-ligne");
+    const radio = document.createElement("input");
+    radio.type = "radio"; radio.name = nom; radio.className = "bonne"; radio.title = "Bonne réponse";
+    const input = document.createElement("input");
+    input.type = "text"; input.maxLength = 80; input.autocomplete = "off"; input.placeholder = "Réponse";
+    const retirer = QL.el("button", "retirer", "×");
+    retirer.type = "button";
+    retirer.addEventListener("click", () => { ligne.remove(); renumeroter(); });
+    ligne.append(QL.el("span", "num"), input, radio, retirer);
+    opts.appendChild(ligne);
+  }
+
+  function ajouterQuestion() {
+    if (zone.children.length >= MAXQ) return;
+    const nom = "bonne-" + (compteur++);
+    const bloc = QL.el("section", "question-quiz");
+    const tete = QL.el("div", "rangee");
+    const retirerQ = QL.el("button", "discret retirer-q", "Supprimer");
+    retirerQ.type = "button"; retirerQ.style.width = "auto";
+    retirerQ.addEventListener("click", () => { bloc.remove(); renumeroter(); });
+    tete.append(QL.el("h2"), retirerQ);
+    const enonce = document.createElement("input");
+    enonce.type = "text"; enonce.maxLength = 200; enonce.autocomplete = "off";
+    enonce.className = "enonce"; enonce.placeholder = "Énoncé de la question";
+    enonce.setAttribute("aria-label", "Énoncé");
+    enonce.style.margin = "12px 0";
+    const aide = QL.el("p", "aide", "Cochez le rond de la bonne réponse.");
+    const opts = QL.el("div", "opts");
+    for (let i = 0; i < 4; i++) ajouterOption(opts, nom);
+    const plus = QL.el("button", "discret ajouter-o", "+ Ajouter une réponse");
+    plus.type = "button";
+    plus.addEventListener("click", () => { ajouterOption(opts, nom); renumeroter(); });
+    bloc.append(tete, enonce, opts, aide, plus);
+    zone.appendChild(bloc);
+    renumeroter();
+    enonce.focus();
+  }
+
+  ajouterQuestion();
+  document.getElementById("ajouter-q").addEventListener("click", ajouterQuestion);
+  document.getElementById("titre").focus();
+  QL.exiger();
+
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    erreur.textContent = "";
+    const titre = document.getElementById("titre").value.trim();
+    if (!titre) { erreur.textContent = "Donnez un titre au quiz."; return; }
+    const questions = [];
+    for (const [n, bloc] of Array.from(zone.children).entries()) {
+      const question = bloc.querySelector(".enonce").value.trim();
+      const lignes = Array.from(bloc.querySelectorAll(".option-ligne"))
+        .map((l) => ({ texte: l.querySelector("input[type=text]").value.trim(), bonne: l.querySelector("input[type=radio]").checked }))
+        .filter((l) => l.texte);
+      const bonne = lignes.findIndex((l) => l.bonne);
+      if (!question) { erreur.textContent = "Question " + (n + 1) + " : écrivez l'énoncé."; return; }
+      if (lignes.length < MIN) { erreur.textContent = "Question " + (n + 1) + " : il faut au moins 2 réponses."; return; }
+      if (bonne < 0) { erreur.textContent = "Question " + (n + 1) + " : cochez la bonne réponse."; return; }
+      questions.push({ question, options: lignes.map((l) => l.texte), bonne });
+    }
+    const bouton = document.getElementById("creer");
+    bouton.disabled = true; bouton.textContent = "Création…";
+    try {
+      const rep = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "quiz", titre, questions }),
+      });
+      if (rep.status === 401) return location.replace("connexion.html?suite=creer-quiz.html");
+      const data = await rep.json();
+      if (!rep.ok) throw new Error(data.erreur || "Erreur inattendue.");
+      window.location = "quiz-ecran.html?code=" + data.code;
+    } catch (err) {
+      erreur.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessayez." : err.message;
+      bouton.disabled = false; bouton.textContent = "Créer le quiz";
+    }
+  });
+</script>
+</body>
+</html>
